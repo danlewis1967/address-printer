@@ -1,0 +1,328 @@
+"use strict";
+
+{
+const PT=0.3528, $=id=>document.getElementById(id);
+const LOG=[];
+function showErr(m){LOG.push(new Date().toLocaleString('en-GB')+'  '+m);$('err').hidden=false;if(window.Sync)Sync.report(m,'');}
+window.addEventListener('error',e=>showErr((e.message||'Error')+' (line '+(e.lineno||'?')+')'));
+window.addEventListener('unhandledrejection',e=>showErr('Promise: '+((e.reason&&(e.reason.message||e.reason.code))||e.reason)));
+$('errX').onclick=()=>{$('err').hidden=true};
+$('errCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));$('errMsg').textContent='Copied. It was also sent to Dan automatically.'}catch(e){$('errMsg').textContent=LOG.join(' | ')}};
+
+const FMTS=[
+ {id:'L7160',n:'Avery L7160 / J8160 — 21 per sheet',c:3,r:7,w:63.5,h:38.1,t:15.15,s:7.25,hp:66.04,vp:38.1},
+ {id:'L7159',n:'Avery L7159 — 24 per sheet',c:3,r:8,w:63.5,h:33.9,t:12.9,s:6.45,hp:66.04,vp:33.9},
+ {id:'L7161',n:'Avery L7161 — 18 per sheet',c:3,r:6,w:63.5,h:46.6,t:8.8,s:7.25,hp:66.04,vp:46.6},
+ {id:'L7162',n:'Avery L7162 / J8162 — 16 per sheet',c:2,r:8,w:99.1,h:33.9,t:12.9,s:4.65,hp:101.6,vp:33.9},
+ {id:'L7163',n:'Avery L7163 / J8163 — 14 per sheet',c:2,r:7,w:99.1,h:38.1,t:15.15,s:4.65,hp:101.6,vp:38.1},
+ {id:'L7173',n:'Avery L7173 — 10 per sheet',c:2,r:5,w:99.1,h:57,t:6,s:4.65,hp:101.6,vp:57},
+ {id:'L7165',n:'Avery L7165 / J8165 — 8 per sheet',c:2,r:4,w:99.1,h:67.7,t:13.1,s:4.65,hp:101.6,vp:67.7},
+ {id:'L7166',n:'Avery L7166 — 6 per sheet',c:2,r:3,w:99.1,h:93.1,t:8.8,s:4.65,hp:101.6,vp:93.1},
+ {id:'L7169',n:'Avery L7169 / J8169 — 4 per sheet',c:2,r:2,w:99.1,h:139,t:9.5,s:4.65,hp:101.6,vp:139},
+ {id:'L7168',n:'Avery L7168 — 2 per sheet',c:1,r:2,w:199.6,h:143.5,t:5,s:5.2,hp:0,vp:143.5},
+ {id:'L7167',n:'Avery L7167 — 1 per sheet',c:1,r:1,w:199.6,h:289.1,t:4,s:5.2,hp:0,vp:0},
+ {id:'A4P',n:'Whole page — A4 upright',page:1,pw:210,ph:297,m:20},
+ {id:'A4L',n:'Whole page — A4 sideways',page:1,pw:297,ph:210,m:20},
+ {id:'DL',n:'Envelope — DL (220 × 110 mm)',page:1,pw:220,ph:110,m:8},
+ {id:'C5',n:'Envelope — C5 (229 × 162 mm)',page:1,pw:229,ph:162,m:10}];
+const fmtOf=id=>FMTS.find(f=>f.id===id)||FMTS[0];
+const geo=f=>f.page?{pw:f.pw,ph:f.ph,cols:1,rows:1,w:f.pw-2*f.m,h:f.ph-2*f.m,t:f.m,s:f.m,hp:0,vp:0}:{pw:210,ph:297,cols:f.c,rows:f.r,w:f.w,h:f.h,t:f.t,s:f.s,hp:f.hp,vp:f.vp};
+const PC=/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+const lines=t=>String(t||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+const norm=s=>String(s).toLowerCase().replace(/[\s,]/g,'');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+let set=Object.assign({fmt:'L7160',start:0,outline:false,nx:0,ny:0,ret:'',retOn:false,font:'helvetica',align:'left'},lsGet('ap-set')||{});
+let book=lsGet('ap-book')||[];
+let queue=[],editing=-1,lastSize=0;
+const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,copies:1});
+let cur=blank();
+
+/* ---------- storage: this device, synced to your account ---------- */
+const newUid=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');
+book=book.map(b=>b.uid?b:{uid:newUid(),t:b.t});
+const SYNCED=['ret','retOn','font','align','fmt','nx','ny','outline'];   // the start label stays per device
+const sortBook=()=>book.sort((a,b)=>a.t.localeCompare(b.t,'en-GB',{sensitivity:'base'}));
+function saveSet(){lsSet('ap-set',set);Sync.schedule();}
+function saveBook(){lsSet('ap-book',book);Sync.schedule();}
+function whereNote(){$('where').textContent=Sync.signedIn()?'Your address book syncs between your devices.':'';}
+Sync.init({
+  records:()=>book.map(b=>({type:'addr',uid:b.uid,data:JSON.stringify({t:b.t})})).concat([{type:'settings',uid:'settings',data:JSON.stringify(Object.fromEntries(SYNCED.map(k=>[k,set[k]])))}]),
+  apply(rows){
+    let b=false,st=false;
+    for(const r of rows){
+      if(r.type==='addr'){const i=book.findIndex(x=>x.uid===r.uid);
+        if(r.deleted){if(i>=0){book.splice(i,1);b=true}}
+        else{let d;try{d=JSON.parse(r.data)}catch(e){continue}if(typeof d.t!=='string')continue;if(i>=0)book[i].t=d.t;else book.push({uid:r.uid,t:d.t});b=true}}
+      else if(r.type==='settings'&&!r.deleted){let d;try{d=JSON.parse(r.data)}catch(e){continue}
+        for(const k of SYNCED)if(k in d)set[k]=d[k];
+        if(editing<0&&!lines(cur.text).length){cur.ret=set.ret;cur.retOn=set.retOn;cur.font=set.font;cur.align=set.align}st=true}
+    }
+    if(b){sortBook();lsSet('ap-book',book);renderBook()}
+    if(st){lsSet('ap-set',set);syncForm();renderSheet()}
+  },
+  clearLocal(){book=[];queue=[];editing=-1;set.ret='';set.retOn=false;cur=blank();lsSet('ap-book',book);lsSet('ap-set',set);syncForm();renderBook();renderSheet();showGate('signup')},
+  lock(msg){showGate('signin',msg)}
+});
+
+/* ---------- measuring and layout (shared by preview and PDF) ---------- */
+let M=null;
+function mw(str,size,font,st){if(!M)M=new window.jspdf.jsPDF({unit:'mm'});M.setFont(font,st);M.setFontSize(size);return M.getTextWidth(str);}
+function wrap(t,lim,size,font,st){const out=[];let l='';for(const w of t.split(/\s+/)){const n=l?l+' '+w:w;if(l&&mw(n,size,font,st)>lim){out.push(l);l=w}else l=n}if(l)out.push(l);return out;}
+function fit(L,r,it,W){const ind=it.align==='left'?0.05*W:0,aw=r.x1-r.x0-ind;if(aw<=1||r.h<=1)return 0;let s=Math.min(48,r.h/(L.length*1.2*PT));for(const l of L){const w=mw(l,10,it.font,PC.test(l)?'bold':'normal');if(w>0)s=Math.min(s,10*aw/w)}return s;}
+function layout(it,W,H){
+ const ops=[],m=Math.min(W,H),p=Math.max(1.5,Math.min(4,0.06*m)),IW=W-2*p,IH=H-2*p,g=Math.max(1,0.03*m);
+ let rh=0,rw=0;
+ const rt=it.retOn?lines(it.ret).join(', '):'';
+ if(rt){const lim=IW*0.9;let rs=0,rl=[];for(let s=7;s>=5;s-=0.5){if(mw(rt,s,it.font,'italic')<=lim){rs=s;rl=[rt];break}}
+  if(!rs){rs=5;rl=wrap(rt,lim,5,it.font,'italic')}
+  const lh=rs*1.15*PT;rh=rl.length*lh;rw=Math.max(...rl.map(l=>mw(l,rs,it.font,'italic')));
+  rl.forEach((l,i)=>ops.push({k:'t',s:l,x:p+IW,y:p+IH-(rl.length-1-i)*lh-0.22*rs*PT,z:rs,f:it.font,st:'italic',a:'right'}));}
+ let pw=0;
+ if(it.picOn&&it.pic&&it.pw){const ar=it.pw/it.ph,maxH=(it.side==='right'&&rh)?IH-rh-g:IH;let w=Math.min(0.4*IW,maxH*ar),h=w/ar;w*=it.pScale;h*=it.pScale;pw=w;
+  ops.push({k:'i',src:it.pic,x:it.side==='left'?p:p+IW-w,y:it.v==='top'?p:it.v==='bottom'?p+maxH-h:p+(maxH-h)/2,w,h});}
+ const L=lines(it.text);if(!L.length)return{ops,size:0};
+ let x0=p,x1=p+IW;if(pw){if(it.side==='left')x0+=pw+g;else x1-=pw+g}
+ const regs=[{x0,x1,y:p,h:rh?IH-rh-g:IH}];if(rh)regs.push({x0,x1:Math.min(x1,p+IW-rw-g),y:p,h:IH});
+ let best=null;for(const r of regs){const s=fit(L,r,it,W);if(!best||s>best.s)best=Object.assign({s},r)}
+ const size=Math.max(3,best.s*it.tScale),lh=size*1.2*PT,top=best.y+Math.max(0,(best.h-L.length*lh)/2),a=it.align==='centre'?'center':it.align;
+ const x=a==='left'?best.x0+0.05*W:a==='center'?(best.x0+best.x1)/2:best.x1;
+ L.forEach((l,i)=>ops.push({k:'t',s:l,x,y:top+i*lh+0.88*size*PT,z:size,f:it.font,st:PC.test(l)?'bold':'normal',a}));
+ return{ops,size};
+}
+
+/* ---------- preview ---------- */
+const CF={helvetica:'Helvetica, Arial, sans-serif',times:'"Times New Roman", Times, serif',courier:'"Courier New", Courier, monospace'};
+const imgs={};
+function img(src){if(!imgs[src]){const i=new Image();i.onload=()=>{render();if(!$('pvw').hidden)preview()};i.src=src;imgs[src]=i}return imgs[src];}
+function drawOps(c,ops,k,ox,oy){for(const o of ops){if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth)c.drawImage(i,(ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}
+ else{c.fillStyle='#111';c.textAlign=o.a;c.textBaseline='alphabetic';c.font=(o.st==='italic'?'italic ':'')+(o.st==='bold'?'700 ':'')+(o.z*PT*k)+'px '+CF[o.f];c.fillText(o.s,(ox+o.x)*k,(oy+o.y)*k)}}}
+function render(){
+ const G=geo(fmtOf(set.fmt)),cv=$('cv'),box=cv.parentElement,cw=box.clientWidth||300,mh=Math.max(160,window.innerHeight*0.38);
+ const k=Math.min(cw/G.w,mh/G.h),dpr=window.devicePixelRatio||1;
+ cv.style.width=G.w*k+'px';cv.style.height=G.h*k+'px';cv.width=Math.round(G.w*k*dpr);cv.height=Math.round(G.h*k*dpr);
+ const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#fff';c.fillRect(0,0,G.w*k,G.h*k);
+ const r=layout(cur,G.w,G.h);lastSize=r.size;
+ drawOps(c,r.ops,k,0,0);
+ if(!lines(cur.text).length){c.fillStyle='#9aa3b5';c.textAlign='center';c.font=Math.max(11,Math.min(16,G.h*k/8))+'px Atkinson Hyperlegible, sans-serif';c.fillText('Your label appears here',G.w*k/2,G.h*k/2)}
+ $('tInfo').textContent=r.size?r.size.toFixed(1)+' pt'+(cur.tScale>=1?' (biggest that fits)':''):'';
+ $('pInfo').textContent=cur.pic?Math.round(cur.pScale*100)+'% of the biggest size':'No picture chosen';
+ const qn=queue.reduce((a,q)=>a+q.copies,0);$('qn').textContent=qn?'('+qn+')':'';
+ $('add').textContent=editing>=0?'Update label':'Add to sheet';
+}
+function status(m){$('status').textContent=m;}
+new ResizeObserver(()=>render()).observe($('cv').parentElement);
+
+/* ---------- form wiring ---------- */
+function seg(id,get,setv){const el=$(id);el.onclick=e=>{const b=e.target.closest('button');if(!b)return;setv(b.dataset.v);paintSeg(id,get());render()};}
+function paintSeg(id,v){for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));}
+function syncForm(){
+ $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;
+ paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);
+ $('fmt').value=set.fmt;$('nx').value=set.nx;$('ny').value=set.ny;$('outline').checked=set.outline;
+}
+for(const t of document.querySelectorAll('.tabs button'))t.onclick=()=>{for(const b of document.querySelectorAll('.tabs button')){const on=b===t;b.setAttribute('aria-selected',String(on));$('t-'+b.dataset.t).hidden=!on}};
+$('addr').oninput=e=>{cur.text=e.target.value;render()};
+$('clearAddr').onclick=()=>{cur.text='';$('addr').value='';render();$('addr').focus()};
+$('ret').oninput=e=>{cur.ret=e.target.value;render()};
+$('retOn').onchange=e=>{cur.retOn=e.target.checked;render()};
+$('saveRet').onclick=()=>{set.ret=cur.ret;set.retOn=cur.retOn;saveSet();status('Return address kept for new labels.')};
+$('font').onchange=e=>{cur.font=set.font=e.target.value;saveSet();render()};
+seg('align',()=>cur.align,v=>{cur.align=set.align=v;saveSet()});
+seg('side',()=>cur.side,v=>cur.side=v);
+seg('vpos',()=>cur.v,v=>cur.v=v);
+const step=(v,d,lo)=>Math.round(Math.min(1,Math.max(lo,v+d))*10)/10;
+$('tS').onclick=()=>{cur.tScale=step(cur.tScale,-0.1,0.3);render()};
+$('tB').onclick=()=>{if(cur.tScale>=1)status('That is already the biggest size that fits.');cur.tScale=step(cur.tScale,0.1,0.3);render()};
+$('pS').onclick=()=>{cur.pScale=step(cur.pScale,-0.1,0.1);render()};
+$('pB').onclick=()=>{cur.pScale=step(cur.pScale,0.1,0.1);render()};
+$('picOn').onchange=e=>{cur.picOn=e.target.checked;if(cur.picOn&&!cur.pic)status('Now tap Choose picture.');render()};
+$('picFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
+ rd.onload=()=>{const i=new Image();i.onload=()=>{const sc=Math.min(1,1000/Math.max(i.width,i.height)),w=Math.round(i.width*sc),h=Math.round(i.height*sc),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);
+  cur.pic=c.toDataURL('image/jpeg',0.85);cur.pw=w;cur.ph=h;cur.picOn=true;cur.pScale=1;$('picOn').checked=true;render();status('Picture added.')};
+  i.onerror=()=>status('That picture could not be opened. Try a JPEG or PNG.');i.src=rd.result};rd.readAsDataURL(f);e.target.value=''};
+$('fmt').onchange=e=>{set.fmt=e.target.value;set.start=0;saveSet();renderSheet();render()};
+$('nx').onchange=e=>{set.nx=parseFloat(e.target.value)||0;saveSet()};
+$('ny').onchange=e=>{set.ny=parseFloat(e.target.value)||0;saveSet()};
+$('outline').onchange=e=>{set.outline=e.target.checked;saveSet()};
+$('fmt').innerHTML=FMTS.map(f=>'<option value="'+f.id+'">'+esc(f.n)+'</option>').join('');
+
+/* ---------- dialog ---------- */
+function ask(msg,btns){return new Promise(res=>{$('dlgMsg').textContent=msg;$('dlgBtns').innerHTML=btns.map((b,i)=>'<button class="btn'+(i===0?' pri':'')+'" data-i="'+i+'">'+esc(b)+'</button>').join('');$('dlg').hidden=false;
+ $('dlgBtns').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('dlg').hidden=true;res(btns[+b.dataset.i])}})}
+
+/* ---------- address book ---------- */
+const pcOf=t=>norm(lines(t).find(l=>PC.test(l))||'');
+function renderBook(){
+ const q=norm($('q').value);const rows=book.map((b,i)=>({b,i})).filter(r=>!q||norm(r.b.t).includes(q));
+ $('book').innerHTML=rows.length?rows.map(({b,i})=>{const L=lines(b.t);return '<li><button class="pick" data-i="'+i+'"><b>'+esc(L[0]||'')+'</b><small>'+esc(L.slice(1).join(', '))+'</small></button><button class="del" data-i="'+i+'" aria-label="Delete">Delete</button></li>'}).join('')
+  :'<li class="note">'+(book.length?'No matches.':'No saved addresses yet. Type one above and tap Save to address book.')+'</li>';
+}
+$('q').oninput=renderBook;
+$('book').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
+ if(b.classList.contains('pick')){cur.text=book[i].t;$('addr').value=cur.text;render();status('Address loaded.');window.scrollTo({top:0,behavior:'smooth'})}
+ else if(b.classList.contains('sure')){book.splice(i,1);saveBook();renderBook();status('Deleted.')}
+ else{b.classList.add('sure');b.textContent='Sure?';setTimeout(()=>{if(b.isConnected){b.classList.remove('sure');b.textContent='Delete'}},3000)}};
+$('saveAddr').onclick=async()=>{const t=lines(cur.text).join('\n');if(!t){status('Type an address first.');return}
+ if(book.some(b=>norm(b.t)===norm(t))){status('That address is already in your address book.');return}
+ const name=norm(lines(t)[0]),pc=pcOf(t);const j=book.findIndex(b=>norm(lines(b.t)[0])===name&&pc&&pcOf(b.t)===pc);
+ if(j>=0){const a=await ask(lines(t)[0]+' at this postcode is already saved with a different address. What would you like to do?',['Replace it','Keep both','Cancel']);if(a==='Cancel')return;if(a==='Replace it')book.splice(j,1)}
+ book.push({uid:newUid(),t});sortBook();saveBook();renderBook();status('Saved to address book.')};
+
+/* ---------- sheet and queue ---------- */
+const clone=o=>JSON.parse(JSON.stringify(o));
+function renderSheet(){
+ const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows;$('gridWrap').hidden=!!f.page||per<2;
+ const n=queue.length?queue.reduce((a,q)=>a+q.copies,0):1;
+ $('grid').style.gridTemplateColumns='repeat('+G.cols+',minmax(0,1fr))';
+ $('grid').innerHTML=Array.from({length:per},(_,i)=>'<button data-i="'+i+'" class="'+(i===set.start?'st':(i>set.start&&i<set.start+n?'use':''))+'" aria-label="Start on label '+(i+1)+'">'+(i+1)+'</button>').join('');
+ $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(L[0]||'(blank)')+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
+  :'<li class="note">Nothing added yet. Print prints the label in the preview. Use Add to sheet to print several different labels together.</li>';
+ render();
+}
+$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;set.start=+b.dataset.i;saveSet();renderSheet()};
+$('queue').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
+ if(b.dataset.m){queue[i].copies=Math.max(1,Math.min(99,queue[i].copies+(+b.dataset.m)));if(i===editing)cur.copies=queue[i].copies;renderSheet();return}
+ if(b.classList.contains('del')){queue.splice(i,1);if(editing===i){editing=-1}else if(editing>i)editing--;renderSheet();return}
+ editing=i;cur=clone(queue[i]);syncForm();renderSheet();status('Editing this label. Change it, then tap Update label.');window.scrollTo({top:0,behavior:'smooth'})};
+$('clearQ').onclick=async()=>{if(!queue.length)return;if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
+$('add').onclick=()=>{if(!lines(cur.text).length){status('Type an address first.');return}
+ if(editing>=0){queue[editing]=clone(cur);editing=-1;status('Label updated.')}else{queue.push(clone(cur));status('Added. Type the next address, or tap Print.')}
+ cur.text='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet()};
+
+/* ---------- PDF ---------- */
+/* plan: which label goes in which slot on which page (used by Preview and Print) */
+function plan(test){
+ const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows;
+ const items=test?[]:(queue.length?queue:[cur]).flatMap(it=>Array(Math.max(1,it.copies|0)).fill(it));
+ const pages=[[]];let slot=f.page?0:set.start;
+ for(const it of items){if(slot>=per){pages.push([]);slot=0}pages[pages.length-1].push({slot,it});slot++}
+ return{f,G,per,items,pages,next:slot,pos:s=>({x:G.s+(s%G.cols)*G.hp+set.nx,y:G.t+Math.floor(s/G.cols)*G.vp+set.ny})};
+}
+function preview(){
+ const P=plan(false),{G}=P;
+ if(!P.items.some(it=>lines(it.text).length)){status('Type an address first.');return}
+ const pg=$('pages');pg.innerHTML='';
+ const cssW=Math.min(680,window.innerWidth-28),k=cssW/G.pw,dpr=window.devicePixelRatio||1;
+ P.pages.forEach((page,n)=>{
+  const fig=document.createElement('figure'),cv=document.createElement('canvas'),cap=document.createElement('figcaption');
+  cv.style.width=cssW+'px';cv.style.height=G.ph*k+'px';cv.width=Math.round(cssW*dpr);cv.height=Math.round(G.ph*k*dpr);
+  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#fff';c.fillRect(0,0,cssW,G.ph*k);
+  if(P.per>1){c.strokeStyle='#c9ced8';c.lineWidth=1;c.setLineDash([4,3]);for(let s=0;s<P.per;s++){const p=P.pos(s);c.strokeRect(p.x*k,p.y*k,G.w*k,G.h*k)}c.setLineDash([])}
+  for(const {slot,it} of page){const p=P.pos(slot);if(set.outline){c.strokeStyle='#999';c.strokeRect(p.x*k,p.y*k,G.w*k,G.h*k)}drawOps(c,layout(it,G.w,G.h).ops,k,p.x,p.y)}
+  cap.textContent='Page '+(n+1)+' of '+P.pages.length+' · '+page.length+' label'+(page.length===1?'':'s');
+  fig.append(cv,cap);pg.append(fig);
+ });
+ $('pvT').textContent='Preview · '+P.items.length+' label'+(P.items.length===1?'':'s');
+ $('pvw').hidden=false;$('pvw').scrollTop=0;
+}
+$('prev').onclick=preview;
+$('pvX').onclick=()=>{$('pvw').hidden=true};
+$('pvP').onclick=()=>{$('pvw').hidden=true;makePdf(false)};
+
+async function makePdf(test){
+ const P=plan(test),{f,G,per}=P,o=G.pw>G.ph?'l':'p';
+ if(!test&&!P.items.some(it=>lines(it.text).length)){status('Type an address first.');return}
+ status('Making the PDF…');
+ const doc=new window.jspdf.jsPDF({unit:'mm',format:[G.pw,G.ph],orientation:o});
+ if(test){doc.setDrawColor(120);doc.setLineWidth(0.2);for(let s=0;s<per;s++){const p=P.pos(s);doc.rect(p.x,p.y,G.w,G.h)}}
+ P.pages.forEach((page,n)=>{
+  if(n>0)doc.addPage([G.pw,G.ph],o);
+  for(const {slot,it} of page){
+   const p=P.pos(slot);
+   if(set.outline){doc.setDrawColor(170);doc.setLineWidth(0.1);doc.rect(p.x,p.y,G.w,G.h)}
+   for(const op of layout(it,G.w,G.h).ops){
+    if(op.k==='i')doc.addImage(op.src,'JPEG',p.x+op.x,p.y+op.y,op.w,op.h);
+    else{doc.setFont(op.f,op.st);doc.setFontSize(op.z);doc.setTextColor(0);doc.text(op.s,p.x+op.x,p.y+op.y,{align:op.a})}}
+  }
+ });
+ const slot=P.next;
+ const name=test?'Label test page.pdf':'Address labels.pdf',blob=doc.output('blob');
+ const done=()=>{if(!test&&!f.page){set.start=slot%per;saveSet();renderSheet()}};
+ const file=new File([blob],name,{type:'application/pdf'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file],title:name});done();status(test?'Test page sent. Print it on plain paper.':'Sent to print.')}
+  catch(e){status(e&&e.name==='AbortError'?'Cancelled.':'Could not open the share sheet ('+(e&&e.message||'error')+').')}
+ }else{
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);done();status('PDF saved. Open it and print.');
+ }
+}
+$('pdf').onclick=()=>makePdf(false);
+$('test').onclick=()=>makePdf(true);
+
+syncForm();renderBook();renderSheet();whereNote();
+/* -- the rest is in the part below -- */
+
+/* ---------- invite-only sign-in (needs a signal once, then works offline) ---------- */
+let gMode='signup';
+function showGate(mode,msg){
+  gMode=mode;const up=mode==='signup';
+  $('gTitle').textContent=up?'Address Printer is invite only':'Sign in to Address Printer';
+  $('gIntro').textContent=up?'Create your account with the invite key you were sent. Your address book then syncs between your devices. You need a signal for this, once.':'Sign in with the email and password you chose. You need a signal for this, once.';
+  $('gPass2Wrap').hidden=!up;$('gKeyWrap').hidden=!up;
+  $('gPass').autocomplete=up?'new-password':'current-password';
+  $('gGo').textContent=up?'Create account':'Sign in';
+  $('gSwap').textContent=up?'I already have an account':'I need to create an account';
+  $('gErr').textContent=msg||'';$('gGo').disabled=false;
+  $('gate').hidden=false;
+}
+$('gSwap').onclick=()=>showGate(gMode==='signup'?'signin':'signup');
+$('gForm').onsubmit=async e=>{
+  e.preventDefault();const up=gMode==='signup',email=$('gEmail').value.trim(),pass=$('gPass').value,err=$('gErr');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent='Please check the email address.';return}
+  if(up&&pass.length<8){err.textContent='Please use at least 8 characters for the password.';return}
+  if(up&&pass!==$('gPass2').value){err.textContent='The two passwords are different.';return}
+  if(up&&!$('gKey').value.trim()){err.textContent='Please type your invite key.';return}
+  if(!pass){err.textContent='Please type your password.';return}
+  err.textContent='';$('gGo').disabled=true;$('gGo').textContent='Please wait…';
+  try{
+    if(up)await Sync.register(email,pass,$('gKey').value.trim().toUpperCase().replace(/\s+/g,''));else await Sync.login(email,pass);
+    $('gate').hidden=true;$('gPass').value=$('gPass2').value='';whereNote();status(up?'Account made. Welcome!':'Signed in. Your address book is syncing.');
+  }catch(x){err.textContent=x.status?x.message:'Cannot reach the sync service. Check your signal and try again.';$('gGo').disabled=false;$('gGo').textContent=up?'Create account':'Sign in'}
+};
+if(!Sync.signedIn())showGate('signup');else if(Sync.locked())showGate('signin','Your invite key has been switched off.');
+
+/* ---------- account panel ---------- */
+const acctBtn=$('acctBtn');
+Sync.onStatus(t=>{$('aSync').textContent=t||'';acctBtn.classList.toggle('on',/^Synced/.test(t||''));acctBtn.textContent=/Syncing/.test(t||'')?'Syncing…':'Account'});
+acctBtn.onclick=()=>{$('aEmail').textContent=Sync.email();const l=Sync.lastSync();if(!$('aSync').textContent&&l)$('aSync').textContent='Last synced '+new Date(l).toLocaleString('en-GB');$('acct').hidden=false};
+$('aClose').onclick=()=>{$('acct').hidden=true};
+$('aNow').onclick=()=>Sync.now();
+$('aOut').onclick=async()=>{$('acct').hidden=true;if(await ask('Sign out? Your addresses stay safe online and come back when you sign in again. This device\'s copy is removed.',['Sign out','Cancel'])!=='Sign out')return;
+  await Sync.now();await Sync.signOut();status('Signed out.')};
+$('aDel').onclick=()=>{$('acct').hidden=true;$('pwMsg').textContent='This deletes your account and every address saved online, for good. Type your password to confirm.';$('pwIn').value='';$('pw').hidden=false;$('pwIn').focus()};
+$('pwX').onclick=()=>{$('pw').hidden=true};
+$('pwForm').onsubmit=async e=>{e.preventDefault();$('pwGo').disabled=true;
+  try{await Sync.deleteAccount($('pwIn').value);$('pw').hidden=true;status('Account deleted.')}
+  catch(x){$('pwMsg').textContent=x.status?x.message:'Cannot reach the sync service. Try again with a signal.'}finally{$('pwGo').disabled=false}};
+
+/* ---------- export / import (a backup file, one address per paragraph) ---------- */
+$('expBtn').onclick=async()=>{
+  if(!book.length){status('Your address book is empty.');return}
+  const txt=book.map(b=>lines(b.t).join('\r\n')).join('\r\n\r\n')+'\r\n',name='Address book.txt',file=new File([txt],name,{type:'text/plain'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});status('Address book exported.')}catch(e){if(e.name!=='AbortError')status('Could not export ('+e.message+').')}}
+  else{const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);status('Address book saved as a file.')}
+};
+$('impBtn').onclick=()=>{$('impText').value='';$('imp').hidden=false};
+$('impX').onclick=()=>{$('imp').hidden=true};
+$('impFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;f.text().then(t=>{$('impText').value=t});e.target.value=''};
+$('impGo').onclick=()=>{
+  const parts=$('impText').value.replace(/\r/g,'').split(/\n\s*\n/).map(p=>lines(p).join('\n')).filter(Boolean);
+  const have=new Set(book.map(b=>norm(b.t)));let n=0;
+  for(const t of parts){const k=norm(t);if(have.has(k))continue;have.add(k);book.push({uid:newUid(),t});n++}
+  sortBook();saveBook();renderBook();$('imp').hidden=true;
+  status(n?'Imported '+n+' address'+(n===1?'':'es')+'.':'Nothing new to import.');
+};
+
+/* ---------- works offline: the service worker keeps a copy of the app ---------- */
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  const had=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+  // a new version was installed: reload once, unless something is being typed or added
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||reloaded)return;reloaded=true;
+    if(!lines(cur.text).length&&!queue.length)location.reload();else status('A new version is ready. It will load next time you open the app.');});
+}
+}

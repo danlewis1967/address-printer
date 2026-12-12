@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Address Printer</title>
+<meta name="theme-color" content="#d4261d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Addresses">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+/* VOICE: calm, practical post-room tool for one person.
+   IDEA: a sheet of address labels on a desk.
+   PICTURE: the live label preview, drawn by the same code that makes the PDF.
+   COLOUR and TYPE: white paper on soft grey, deep ink blue, pillar-box red accent; Atkinson Hyperlegible.
+   LAYOUT: preview on top, four tabs below, sticky Add / Make PDF bar at the bottom. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0f4,#0f1420);--card:light-dark(#fff,#182033);--ink:light-dark(#14203a,#e8ecf4);--mut:light-dark(#5b6478,#9aa3b5);--line:light-dark(#d5dae3,#2b3549);--red:#d4261d;--blue:light-dark(#1d3f8f,#9db8ff);--soft:light-dark(#e4e9f5,#222c44)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+main{max-width:720px;margin:0 auto;padding:0 14px}
+header{max-width:720px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 14px 8px;display:flex;align-items:baseline;gap:10px}
+h1{font-size:26px;line-height:1.1;margin:0}
+h1 span{color:var(--red)}
+.mut{color:var(--mut);font-size:14px}
+.pv{background:var(--soft);border-radius:16px;padding:16px;margin-top:6px}
+.paper{display:flex;justify-content:center;align-items:center;min-height:160px}
+canvas{display:block;border-radius:6px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 8px 22px rgba(20,32,58,.18);background:#fff}
+#status{margin:10px 2px 0;min-height:1.5em}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:14px 0 10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;position:sticky;top:0;z-index:5}
+.tabs button{border:0;background:none;padding:10px 4px;border-radius:9px;font:inherit;font-weight:700;color:var(--mut);min-height:44px}
+.tabs button[aria-selected=true]{background:var(--blue);color:light-dark(#fff,#0f1420)}
+.tab{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:14px}
+.tab[hidden]{display:none}
+label.f{display:grid;gap:6px;font-weight:700;font-size:15px}
+textarea,input[type=text],input[type=search],input[type=number],select{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#0f1420);color:var(--ink)}
+textarea{min-height:130px;resize:vertical}
+#ret{min-height:80px;font-style:italic}
+button{font:inherit;cursor:pointer;color:inherit}
+.btn{min-height:44px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:none;padding:9px 14px;min-height:44px;font-weight:700;color:var(--mut)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--soft);color:var(--blue)}
+.chk{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--red)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+ul.list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:320px;overflow:auto}
+ul.list li{display:flex;gap:6px;align-items:stretch}
+.pick{flex:1;text-align:left;border:1px solid var(--line);background:none;border-radius:10px;padding:8px 12px;min-height:44px}
+.pick b{display:block}.pick small{color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick.ed{border-color:var(--red)}
+.del{min-width:64px;border:1px solid var(--line);background:none;border-radius:10px;color:var(--mut);font-weight:700}
+.del.sure{background:var(--red);color:#fff;border-color:var(--red)}
+.qty{display:flex;align-items:center;gap:2px}
+.qty button{width:40px;min-height:44px;border:1px solid var(--line);background:none;border-radius:10px;font-weight:700}
+.qty span{min-width:26px;text-align:center;font-weight:700}
+.grid{display:grid;gap:4px;max-width:260px}
+.grid button{aspect-ratio:1.6;border:1px solid var(--line);background:light-dark(#fff,#0f1420);border-radius:4px;padding:0;font-size:12px;color:var(--mut)}
+.grid button.use{background:var(--soft);color:var(--blue);font-weight:700}
+.grid button.st{background:var(--red);color:#fff;border-color:var(--red)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.note{font-size:14px;color:var(--mut);margin:0}
+h2{font-size:17px;margin:4px 0 -4px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:9}
+.bar div{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pvw{position:fixed;inset:0;background:var(--bg);z-index:15;overflow:auto;padding:0 14px 40px}
+.pvw[hidden]{display:none}
+.pvh{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;padding:12px 0;background:var(--bg);max-width:720px;margin:0 auto}
+.pvh b{flex:1;font-size:17px}
+#pages{display:grid;gap:18px;justify-items:center;max-width:720px;margin:0 auto}
+#pages figure{margin:0;display:grid;gap:6px;justify-items:center}
+#pages figcaption{font-size:14px;color:var(--mut)}
+.bar .btn{min-height:50px;font-size:17px}
+.dlg{position:fixed;inset:0;background:rgba(10,15,30,.45);display:grid;place-items:center;padding:20px;z-index:20}
+.dlg[hidden]{display:none}
+.dlg .box{background:var(--card);border-radius:14px;padding:18px;max-width:420px;display:grid;gap:14px}
+.dlg p{margin:0}
+#err{position:fixed;left:10px;right:10px;top:10px;background:#7a1410;color:#fff;border-radius:12px;padding:10px 14px;z-index:30;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#err[hidden]{display:none}
+#err .btn{background:#fff;color:#7a1410;border:0}
+@media (prefers-reduced-motion:no-preference){canvas{transition:box-shadow .2s}}
+
+header .acct{margin-left:auto;min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;color:var(--mut)}
+header .acct.on{color:var(--blue)}
+.gate{position:fixed;inset:0;z-index:25;background:var(--bg);overflow:auto;padding:max(24px,env(safe-area-inset-top)) 18px 40px}
+.gate[hidden]{display:none}
+.gate .in{max-width:420px;margin:4vh auto 0;display:grid;gap:14px}
+.gate h2{font-size:26px;margin:0}
+.gate .err{color:var(--red);min-height:1.4em;margin:0;font-weight:700}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
+input[type=email],input[type=password]{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#0f1420);color:var(--ink)}
+.link{background:none;border:0;color:var(--blue);font-weight:700;text-decoration:underline;padding:8px 0;min-height:44px;text-align:left}
+</style>
+</head>
+<body>
+<header><h1>Address <span>Printer</span></h1><button class="acct" id="acctBtn" type="button">Account</button></header>
+<main>
+<section class="pv" aria-label="Label preview">
+  <div class="paper"><canvas id="cv" width="300" height="180"></canvas></div>
+  <p id="status" class="mut" role="status">Type an address below.</p>
+</section>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-t="addr" aria-selected="true">Address</button>
+  <button role="tab" data-t="text" aria-selected="false">Text</button>
+  <button role="tab" data-t="pic" aria-selected="false">Picture</button>
+  <button role="tab" data-t="sheet" aria-selected="false">Sheet <span id="qn"></span></button>
+</nav>
+
+<section class="tab" id="t-addr">
+  <label class="f">Name and address<textarea id="addr" autocomplete="off" autocapitalize="words" placeholder="Mrs J Smith&#10;12 High Street&#10;Anytown&#10;AB1 2CD"></textarea></label>
+  <div class="row"><button class="btn" id="saveAddr">Save to address book</button><button class="btn" id="clearAddr">Clear</button></div>
+  <h2>Address book</h2>
+  <input type="search" id="q" placeholder="Search names, towns, postcodes" aria-label="Search address book">
+  <ul class="list" id="book"></ul>
+  <div class="row"><button class="btn" id="expBtn">Export address book</button><button class="btn" id="impBtn">Import addresses</button></div>
+  <p class="note" id="where"></p>
+</section>
+
+<section class="tab" id="t-text" hidden>
+  <label class="f">Font<select id="font"><option value="helvetica">Helvetica (plain)</option><option value="times">Times (classic)</option><option value="courier">Courier (typewriter)</option></select></label>
+  <div class="row"><span class="seg" id="align"><button data-v="left">Left</button><button data-v="centre">Centre</button><button data-v="right">Right</button></span></div>
+  <div class="row"><button class="btn" id="tS">Smaller</button><button class="btn" id="tB">Bigger</button><span class="mut" id="tInfo"></span></div>
+  <h2>Return address</h2>
+  <label class="chk"><input type="checkbox" id="retOn"> Print my return address</label>
+  <textarea id="ret" placeholder="Your name, house, street, town, postcode" aria-label="Return address"></textarea>
+  <div class="row"><button class="btn" id="saveRet">Keep as my return address</button></div>
+</section>
+
+<section class="tab" id="t-pic" hidden>
+  <label class="chk"><input type="checkbox" id="picOn"> Show a picture</label>
+  <label class="btn" style="display:inline-flex;align-items:center;justify-content:center;width:max-content">Choose picture…<input type="file" id="picFile" accept="image/*" hidden></label>
+  <div class="row"><span class="mut">Side</span><span class="seg" id="side"><button data-v="left">Left</button><button data-v="right">Right</button></span></div>
+  <div class="row"><span class="mut">Position</span><span class="seg" id="vpos"><button data-v="top">Top</button><button data-v="centre">Centre</button><button data-v="bottom">Bottom</button></span></div>
+  <div class="row"><button class="btn" id="pS">Smaller</button><button class="btn" id="pB">Bigger</button><span class="mut" id="pInfo"></span></div>
+</section>
+
+<section class="tab" id="t-sheet" hidden>
+  <label class="f">Paper or label sheet<select id="fmt"></select></label>
+  <div id="gridWrap"><p class="note">Tap the label to start on (for part-used sheets).</p><div class="grid" id="grid"></div></div>
+  <h2>Added labels</h2>
+  <ul class="list" id="queue"></ul>
+  <div class="row"><button class="btn" id="clearQ">Clear all</button></div>
+  <h2>Fine-tuning</h2>
+  <div class="two"><label class="f">Move right (mm)<input type="number" id="nx" step="0.5" inputmode="decimal"></label><label class="f">Move down (mm)<input type="number" id="ny" step="0.5" inputmode="decimal"></label></div>
+  <label class="chk"><input type="checkbox" id="outline"> Print label outline</label>
+  <div class="row"><button class="btn" id="test">Test page (outlines only)</button></div>
+  <p class="note">Printing: tap Print, then Share, then Print again. Keep the paper as A4 and don't scale to fit, so the labels line up. Try a test page on plain paper held against a label sheet first.</p>
+</section>
+</main>
+
+<div class="bar"><div><button class="btn" id="prev">Preview</button><button class="btn" id="add">Add to sheet</button><button class="btn pri" id="pdf">Print</button></div></div>
+<div class="pvw" id="pvw" hidden><div class="pvh"><b id="pvT">Preview</b><button class="btn" id="pvX">Close</button><button class="btn pri" id="pvP">Print</button></div><div id="pages"></div></div>
+<div class="dlg" id="dlg" hidden><div class="box"><p id="dlgMsg"></p><div class="row" id="dlgBtns"></div></div></div>
+<div id="err" hidden><span id="errMsg">Something went wrong.</span><button class="btn" id="errCopy">Copy details</button><button class="btn" id="errX">Close</button></div>
+
+
+<div class="gate" id="gate" hidden><div class="in">
+  <h2 id="gTitle">Address Printer is invite only</h2>
+  <p class="note" id="gIntro">Create your account with the invite key you were sent. Your address book then syncs between your devices. You need a signal for this, once.</p>
+  <form class="panel" id="gForm" novalidate>
+    <label class="f">Email<input type="email" id="gEmail" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+    <label class="f">Password<input type="password" id="gPass" autocomplete="new-password"></label>
+    <label class="f" id="gPass2Wrap">Type the password again<input type="password" id="gPass2" autocomplete="new-password"></label>
+    <label class="f" id="gKeyWrap">Invite key<input type="text" id="gKey" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;font-family:ui-monospace,monospace"></label>
+    <p class="err" id="gErr" role="alert"></p>
+    <button class="btn pri" id="gGo" type="submit">Create account</button>
+  </form>
+  <button class="link" id="gSwap" type="button">I already have an account</button>
+  <p class="note">Your addresses are kept on this device and in Address Printer's own online store, so your devices can sync. They are never shared.</p>
+</div></div>
+<div class="dlg" id="acct" hidden><div class="box">
+  <b>Account</b>
+  <p id="aEmail" class="mut"></p>
+  <p id="aSync"></p>
+  <div class="row"><button class="btn pri" id="aNow">Sync now</button><button class="btn" id="aClose">Close</button></div>
+  <div class="row"><button class="btn" id="aOut">Sign out</button><button class="btn" id="aDel">Delete online account</button></div>
+</div></div>
+<div class="dlg" id="imp" hidden><div class="box">
+  <b>Import addresses</b>
+  <p class="note">Paste addresses with a blank line between each one, or choose a text file. Addresses already in your book are skipped.</p>
+  <textarea id="impText" aria-label="Addresses to import"></textarea>
+  <div class="row"><label class="btn" style="display:inline-flex;align-items:center">Choose file…<input type="file" id="impFile" accept=".txt,text/plain" hidden></label><button class="btn pri" id="impGo">Import</button><button class="btn" id="impX">Cancel</button></div>
+</div></div>
+<div class="dlg" id="pw" hidden><form class="box" id="pwForm"><p id="pwMsg"></p><input type="password" id="pwIn" autocomplete="current-password" aria-label="Password"><div class="row"><button class="btn pri" type="submit" id="pwGo">Delete</button><button class="btn" type="button" id="pwX">Cancel</button></div></form></div>
+
+<script src="version.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
