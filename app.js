@@ -100,7 +100,7 @@ function img(src){if(!imgs[src]){const i=new Image();i.onload=()=>{render();if(!
 function drawOps(c,ops,k,ox,oy){for(const o of ops){if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth)c.drawImage(i,(ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}
  else{c.fillStyle='#111';c.textAlign=o.a;c.textBaseline='alphabetic';c.font=(o.st==='italic'?'italic ':'')+(o.st==='bold'?'700 ':'')+(o.z*PT*k)+'px '+CF[o.f];c.fillText(o.s,(ox+o.x)*k,(oy+o.y)*k)}}}
 function render(){
- const G=geo(fmtOf(set.fmt)),cv=$('cv'),box=cv.parentElement,cw=box.clientWidth||300,mh=Math.max(160,window.innerHeight*0.38);
+ const G=geo(fmtOf(set.fmt)),cv=$('cv'),box=cv.parentElement,cw=box.clientWidth||300,mh=Math.max(160,window.innerHeight*(document.documentElement.dataset.device==='desktop'?0.62:0.38));
  const k=Math.min(cw/G.w,mh/G.h),dpr=window.devicePixelRatio||1;
  cv.style.width=G.w*k+'px';cv.style.height=G.h*k+'px';cv.width=Math.round(G.w*k*dpr);cv.height=Math.round(G.h*k*dpr);
  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#fff';c.fillRect(0,0,G.w*k,G.h*k);
@@ -205,7 +205,7 @@ function preview(){
  const P=plan(false),{G}=P;
  if(!P.items.some(it=>lines(it.text).length)){status('Type an address first.');return}
  const pg=$('pages');pg.innerHTML='';
- const cssW=Math.min(680,window.innerWidth-28),k=cssW/G.pw,dpr=window.devicePixelRatio||1;
+ const cssW=Math.min(document.documentElement.dataset.device==='desktop'?560:680,window.innerWidth-28),k=cssW/G.pw,dpr=window.devicePixelRatio||1;
  P.pages.forEach((page,n)=>{
   const fig=document.createElement('figure'),cv=document.createElement('canvas'),cap=document.createElement('figcaption');
   cv.style.width=cssW+'px';cv.style.height=G.ph*k+'px';cv.width=Math.round(cssW*dpr);cv.height=Math.round(G.ph*k*dpr);

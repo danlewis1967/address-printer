@@ -12,6 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
+<script>/* works out phone or computer by itself, and again if the window is resized */
+(function(){function d(){var r=document.documentElement,fine=matchMedia('(hover:hover) and (pointer:fine)').matches,mob=/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent),ipad=navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;r.dataset.device=(fine&&!mob&&!ipad&&innerWidth>=820)?'desktop':'phone'}d();addEventListener('resize',d)})();</script>
 <style>
 /* VOICE: calm, practical post-room tool for one person.
    IDEA: a sheet of address labels on a desk.
@@ -97,6 +99,17 @@ header .acct.on{color:var(--blue)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
 input[type=email],input[type=password]{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#0f1420);color:var(--ink)}
 .link{background:none;border:0;color:var(--blue);font-weight:700;text-decoration:underline;padding:8px 0;min-height:44px;text-align:left}
+
+/* computer layout: preview on the left (stays in view), controls on the right */
+html[data-device=desktop] header{max-width:1180px;padding-top:24px}
+html[data-device=desktop] main{max-width:1180px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:28px;align-items:start;padding-bottom:20px}
+html[data-device=desktop] .pv{grid-column:1;grid-row:1 / span 6;position:sticky;top:16px;margin-top:0;padding:24px}
+html[data-device=desktop] .tabs,html[data-device=desktop] .tab{grid-column:2}
+html[data-device=desktop] .tabs{margin-top:0;position:static}
+html[data-device=desktop] ul.list{max-height:420px}
+html[data-device=desktop] .bar div{max-width:1180px;grid-template-columns:repeat(3,minmax(0,200px));justify-content:end}
+html[data-device=desktop] #pages{max-width:1180px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
+html[data-device=desktop] .pvh{max-width:1180px}
 </style>
 </head>
 <body>
