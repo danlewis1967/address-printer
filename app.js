@@ -49,7 +49,7 @@ function saveSet(){lsSet('ap-set',set);Sync.schedule();}
 function saveBook(){lsSet('ap-book',book);Sync.schedule();}
 function whereNote(){const on=Sync.signedIn();$('where').textContent=on?'Your address book syncs between your devices.':'Your address book is saved on this device. To keep it the same on other devices, tap Sync at the top.';$('acctBtn').textContent=on?'Account':'Sync';if(!on)$('acctBtn').classList.remove('on');}
 Sync.init({
-  records:()=>book.map(b=>({type:'addr',uid:b.uid,data:JSON.stringify({t:b.t})})).concat([{type:'settings',uid:'settings',data:JSON.stringify(Object.fromEntries(SYNCED.map(k=>[k,set[k]])))}]),
+  records:()=>book.filter(b=>!isDemo(b)).map(b=>({type:'addr',uid:b.uid,data:JSON.stringify({t:b.t})})).concat([{type:'settings',uid:'settings',data:JSON.stringify(Object.fromEntries(SYNCED.map(k=>[k,set[k]])))}]),
   apply(rows){
     let b=false,st=false;
     for(const r of rows){
@@ -157,8 +157,9 @@ function ask(msg,btns){return new Promise(res=>{$('dlgMsg').textContent=msg;$('d
 const pcOf=t=>norm(lines(t).find(l=>PC.test(l))||'');
 function renderBook(){
  const q=norm($('q').value);const rows=book.map((b,i)=>({b,i})).filter(r=>!q||norm(r.b.t).includes(q));
- $('book').innerHTML=rows.length?rows.map(({b,i})=>{const L=lines(b.t);return '<li><button class="pick" data-i="'+i+'"><b>'+esc(L[0]||'')+'</b><small>'+esc(L.slice(1).join(', '))+'</small></button><button class="del" data-i="'+i+'" aria-label="Delete">Delete</button></li>'}).join('')
+ $('book').innerHTML=rows.length?rows.map(({b,i})=>{const L=lines(b.t);return '<li><button class="pick" data-i="'+i+'"><b>'+esc(L[0]||'')+(isDemo(b)?' <span class="smp">Sample</span>':'')+'</b><small>'+esc(L.slice(1).join(', '))+'</small></button><button class="del" data-i="'+i+'" aria-label="Delete">Delete</button></li>'}).join('')
   :'<li class="note">'+(book.length?'No matches.':'No saved addresses yet. Type one above and tap Save to address book.')+'</li>';
+ demoPaint();
 }
 $('q').oninput=renderBook;
 $('book').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
@@ -287,7 +288,7 @@ $('gClose').onclick=()=>{$('gate').hidden=true};
 /* ---------- account panel ---------- */
 const acctBtn=$('acctBtn');
 Sync.onStatus(t=>{$('aSync').textContent=t||'';acctBtn.classList.toggle('on',/^Synced/.test(t||''));acctBtn.textContent=/Syncing/.test(t||'')?'Syncing…':Sync.signedIn()?'Account':'Sync'});
-acctBtn.onclick=()=>{if(!Sync.signedIn()){showGate('signup');return}$('aEmail').textContent=Sync.email();const l=Sync.lastSync();if(!$('aSync').textContent&&l)$('aSync').textContent='Last synced '+new Date(l).toLocaleString('en-GB');$('acct').hidden=false};
+acctBtn.onclick=()=>{if(!Sync.signedIn()){eraseDemo(true);showGate('signup');return}$('aEmail').textContent=Sync.email();const l=Sync.lastSync();if(!$('aSync').textContent&&l)$('aSync').textContent='Last synced '+new Date(l).toLocaleString('en-GB');$('acct').hidden=false};
 $('aClose').onclick=()=>{$('acct').hidden=true};
 $('aNow').onclick=()=>Sync.now();
 $('aOut').onclick=async()=>{$('acct').hidden=true;if(await ask('Sign out? Your addresses stay safe online and come back when you sign in again. This device\'s copy is removed.',['Sign out','Cancel'])!=='Sign out')return;
@@ -300,8 +301,9 @@ $('pwForm').onsubmit=async e=>{e.preventDefault();$('pwGo').disabled=true;
 
 /* ---------- export / import (a backup file, one address per paragraph) ---------- */
 $('expBtn').onclick=async()=>{
-  if(!book.length){status('Your address book is empty.');return}
-  const txt=book.map(b=>lines(b.t).join('\r\n')).join('\r\n\r\n')+'\r\n',name='Address book.txt',file=new File([txt],name,{type:'text/plain'});
+  const real=book.filter(b=>!isDemo(b));
+  if(!real.length){status('Your address book is empty (sample addresses are not exported).');return}
+  const txt=real.map(b=>lines(b.t).join('\r\n')).join('\r\n\r\n')+'\r\n',name='Address book.txt',file=new File([txt],name,{type:'text/plain'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});status('Address book exported.')}catch(e){if(e.name!=='AbortError')status('Could not export ('+e.message+').')}}
   else{const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);status('Address book saved as a file.')}
 };
@@ -315,6 +317,32 @@ $('impGo').onclick=()=>{
   sortBook();saveBook();renderBook();$('imp').hidden=true;
   status(n?'Imported '+n+' address'+(n===1?'':'es')+'.':'Nothing new to import.');
 };
+
+
+/* ---------- try it with sample addresses first ---------- */
+function isDemo(b){return !!(b&&typeof b.uid==='string'&&b.uid.indexOf('demo-')===0)}
+function demoPaint(){
+  const box=$('demo');if(!box)return;
+  const has=book.some(isDemo),offer=!has&&!book.length&&!Sync.signedIn()&&!lsGet('ap-demo-no');
+  box.hidden=!(has||offer);if(box.hidden)return;
+  box.innerHTML=has
+   ?'<b>You are looking at sample addresses</b><p>The ones marked “Sample” are made up. Have a go: tap one, look at the preview, add it to the Sheet and print a test page. When you have seen enough, erase them and add your own. Anything you add yourself is kept.</p><div class="row"><button class="btn" id="demoErase" type="button">Erase the sample addresses</button></div>'
+   :'<b>New here? Try it with sample addresses first</b><p>Load five made-up addresses and see how the labels are laid out, using the preview and a test print, before you put any of your own details in. It is the quickest way to find out if Address Printer suits you before you add it to your Home Screen. One tap erases the samples again, and nothing is sent anywhere.</p><div class="row"><button class="btn" id="demoTry" type="button">Try with sample addresses</button><button class="btn" id="demoNo" type="button">No thanks</button></div>';
+}
+function eraseDemo(quiet){
+  if(!book.some(isDemo))return;
+  book=book.filter(b=>!isDemo(b));queue=[];lsSet('ap-book',book);
+  if(!quiet){cur=blank();$('addr').value='';render()}
+  renderBook();if(!quiet)status('Sample addresses erased. Your address book is ready for your own.');
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('#demoTry,#demoNo,#demoErase');if(!b)return;
+  if(b.id==='demoNo'){lsSet('ap-demo-no',1);demoPaint();return}
+  if(b.id==='demoErase'){eraseDemo(false);return}
+  const S=['Mrs Joan Sample\n12 Example Road\nBrightwell\nAB1 2CD','Mr and Mrs Test\n3 Demo Close\nOakfield\nCD3 4EF','The Example Family\nFlat 4, Sample House\n27 Practice Lane\nGH5 6IJ','Ms Ann Demo\n8 Pretend Gardens\nRiverton\nKL7 8MN','Demo Garden Centre\nUnit 2, Trial Park\nMeadowby\nOP9 1QR'];
+  S.forEach((t,i)=>book.push({uid:'demo-'+i,t}));sortBook();lsSet('ap-book',book);renderBook();
+  status('Sample addresses loaded. Tap one to see its label.');
+});
 
 /* ---------- works offline: the service worker keeps a copy of the app ---------- */
 if('serviceWorker' in navigator&&location.protocol!=='file:'){

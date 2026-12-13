@@ -68,6 +68,7 @@ ul.list li{display:flex;gap:6px;align-items:stretch}
 .grid button.use{background:var(--soft);color:var(--blue);font-weight:700}
 .grid button.st{background:var(--red);color:#fff;border-color:var(--red)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.demo{background:#fff8e1;border:2px solid #e0b100;border-radius:12px;padding:12px 14px;margin:4px 0 10px}.demo p{margin:6px 0 10px;font-size:15px;line-height:1.4}.smp{font:600 11px system-ui,sans-serif;background:#e0b100;color:#1c1633;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
 .note{font-size:14px;color:var(--mut);margin:0}
 h2{font-size:17px;margin:4px 0 -4px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:9}
@@ -119,6 +120,8 @@ html[data-device=desktop] .pvh{max-width:1180px}
   <div class="paper"><canvas id="cv" width="300" height="180"></canvas></div>
   <p id="status" class="mut" role="status">Type an address below.</p>
 </section>
+
+<div class="demo" id="demo" hidden></div>
 
 <nav class="tabs" role="tablist">
   <button role="tab" data-t="addr" aria-selected="true">Address</button>
