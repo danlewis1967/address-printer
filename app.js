@@ -125,7 +125,14 @@ function syncForm(){
 }
 for(const t of document.querySelectorAll('.tabs button'))t.onclick=()=>{for(const b of document.querySelectorAll('.tabs button')){const on=b===t;b.setAttribute('aria-selected',String(on));$('t-'+b.dataset.t).hidden=!on}};
 $('addr').oninput=e=>{cur.text=e.target.value;render()};
-$('clearAddr').onclick=()=>{cur.text='';$('addr').value='';render();$('addr').focus()};
+/* New label: empty box, cursor at the start, ready to type */
+$('newLabel').onclick=()=>{
+  editing=-1;cur.text='';cur.tScale=1;cur.copies=1;$('addr').value='';
+  document.querySelector('.tabs [data-t=addr]').click();
+  render();renderSheet();
+  const box=$('addr');box.focus();box.setSelectionRange(0,0);box.scrollIntoView({block:'center',behavior:'smooth'});
+  status('Ready for a new label. Type the name and address.');
+};
 $('ret').oninput=e=>{cur.ret=e.target.value;render()};
 $('retOn').onchange=e=>{cur.retOn=e.target.checked;render()};
 $('saveRet').onclick=()=>{set.ret=cur.ret;set.retOn=cur.retOn;saveSet();status('Return address kept for new labels.')};

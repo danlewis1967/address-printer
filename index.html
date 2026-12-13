@@ -41,6 +41,7 @@ canvas{display:block;border-radius:6px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 8px 
 label.f{display:grid;gap:6px;font-weight:700;font-size:15px}
 textarea,input[type=text],input[type=search],input[type=number],select{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#0f1420);color:var(--ink)}
 textarea{min-height:130px;resize:vertical}
+#addr::placeholder{color:var(--blue);opacity:.75;font-style:italic}
 #ret{min-height:80px;font-style:italic}
 button{font:inherit;cursor:pointer;color:inherit}
 .btn{min-height:44px;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700}
@@ -131,8 +132,9 @@ html[data-device=desktop] .pvh{max-width:1180px}
 </nav>
 
 <section class="tab" id="t-addr">
-  <label class="f">Name and address<textarea id="addr" autocomplete="off" autocapitalize="words" placeholder="Mrs J Smith&#10;12 High Street&#10;Anytown&#10;AB1 2CD"></textarea></label>
-  <div class="row"><button class="btn" id="saveAddr">Save to address book</button><button class="btn" id="clearAddr">Clear</button></div>
+  <div class="row"><button class="btn pri" id="newLabel" type="button">New label</button></div>
+  <label class="f">Type the name and address here<textarea id="addr" autocomplete="off" autocapitalize="words" placeholder="Click here and type the new address…"></textarea></label>
+  <div class="row"><button class="btn" id="saveAddr">Save to address book</button></div>
   <h2>Address book</h2>
   <input type="search" id="q" placeholder="Search names, towns, postcodes" aria-label="Search address book">
   <ul class="list" id="book"></ul>
