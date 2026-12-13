@@ -28,6 +28,7 @@ const FMTS=[
 const fmtOf=id=>FMTS.find(f=>f.id===id)||FMTS[0];
 const geo=f=>f.page?{pw:f.pw,ph:f.ph,cols:1,rows:1,w:f.pw-2*f.m,h:f.ph-2*f.m,t:f.m,s:f.m,hp:0,vp:0}:{pw:210,ph:297,cols:f.c,rows:f.r,w:f.w,h:f.h,t:f.t,s:f.s,hp:f.hp,vp:f.vp};
 const PC=/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+const hasContent=it=>lines(it.text).length>0||!!(it.picOn&&it.pic);
 const lines=t=>String(t||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
 const norm=s=>String(s).toLowerCase().replace(/[\s,]/g,'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -81,6 +82,15 @@ function layout(it,W,H){
   const lh=rs*1.15*PT;rh=rl.length*lh;rw=Math.max(...rl.map(l=>mw(l,rs,it.font,'italic')));
   rl.forEach((l,i)=>ops.push({k:'t',s:l,x:p+IW,y:p+IH-(rl.length-1-i)*lh-0.22*rs*PT,z:rs,f:it.font,st:'italic',a:'right'}));}
  let pw=0;
+ if(it.picOn&&it.pic&&it.pw&&it.side==='centre'){
+  const ar=it.pw/it.ph,fit=(bw,bh)=>{const w=Math.min(bw,bh*ar);return{w,h:w/ar}};
+  // above the return address across the full width, or full height beside it: whichever gives the bigger picture
+  const boxes=[{x:p,w:IW,h:rh?IH-rh-g:IH}];if(rh)boxes.push({x:p,w:IW-rw-g,h:IH});
+  let best=null;for(const bx of boxes){if(bx.w<=0||bx.h<=0)continue;const s=fit(bx.w,bx.h);if(!best||s.w>best.s.w)best={bx,s}}
+  if(best){const w=best.s.w*it.pScale,h=best.s.h*it.pScale,b=best.bx;
+   ops.push({k:'i',src:it.pic,x:b.x+(b.w-w)/2,y:it.v==='top'?p:it.v==='bottom'?p+b.h-h:p+(b.h-h)/2,w,h});}
+  return{ops,size:0,hidden:lines(it.text).length>0};
+ }
  if(it.picOn&&it.pic&&it.pw){const ar=it.pw/it.ph,maxH=(it.side==='right'&&rh)?IH-rh-g:IH;let w=Math.min(0.4*IW,maxH*ar),h=w/ar;w*=it.pScale;h*=it.pScale;pw=w;
   ops.push({k:'i',src:it.pic,x:it.side==='left'?p:p+IW-w,y:it.v==='top'?p:it.v==='bottom'?p+maxH-h:p+(maxH-h)/2,w,h});}
  const L=lines(it.text);if(!L.length)return{ops,size:0};
@@ -106,8 +116,8 @@ function render(){
  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#fff';c.fillRect(0,0,G.w*k,G.h*k);
  const r=layout(cur,G.w,G.h);lastSize=r.size;
  drawOps(c,r.ops,k,0,0);
- if(!lines(cur.text).length){c.fillStyle='#9aa3b5';c.textAlign='center';c.font=Math.max(11,Math.min(16,G.h*k/8))+'px Atkinson Hyperlegible, sans-serif';c.fillText('Your label appears here',G.w*k/2,G.h*k/2)}
- $('tInfo').textContent=r.size?r.size.toFixed(1)+' pt'+(cur.tScale>=1?' (biggest that fits)':''):'';
+ if(!r.ops.length){c.fillStyle='#9aa3b5';c.textAlign='center';c.font=Math.max(11,Math.min(16,G.h*k/8))+'px Atkinson Hyperlegible, sans-serif';c.fillText('Your label appears here',G.w*k/2,G.h*k/2)}
+ $('tInfo').textContent=r.hidden?'Address hidden while the picture is centred':r.size?r.size.toFixed(1)+' pt'+(cur.tScale>=1?' (biggest that fits)':''):'';
  $('pInfo').textContent=cur.pic?Math.round(cur.pScale*100)+'% of the biggest size':'No picture chosen';
  const qn=queue.reduce((a,q)=>a+q.copies,0);$('qn').textContent=qn?'('+qn+')':'';
  $('add').textContent=editing>=0?'Update label':'Add to sheet';
@@ -124,7 +134,9 @@ function syncForm(){
  $('fmt').value=set.fmt;$('nx').value=set.nx;$('ny').value=set.ny;$('outline').checked=set.outline;
 }
 for(const t of document.querySelectorAll('.tabs button'))t.onclick=()=>{for(const b of document.querySelectorAll('.tabs button')){const on=b===t;b.setAttribute('aria-selected',String(on));$('t-'+b.dataset.t).hidden=!on}};
-$('addr').oninput=e=>{cur.text=e.target.value;render()};
+$('addr').oninput=e=>{const grew=e.target.value.length>cur.text.length;cur.text=e.target.value;
+ if(grew&&cur.side==='centre'&&cur.picOn&&cur.pic){cur.side='right';paintSeg('side','right');status('Picture moved to the right to make room for the address.')}
+ render()};
 /* New label: empty box, cursor at the start, ready to type */
 $('newLabel').onclick=()=>{
   editing=-1;cur.text='';cur.tScale=1;cur.copies=1;$('addr').value='';
@@ -138,7 +150,13 @@ $('retOn').onchange=e=>{cur.retOn=e.target.checked;render()};
 $('saveRet').onclick=()=>{set.ret=cur.ret;set.retOn=cur.retOn;saveSet();status('Return address kept for new labels.')};
 $('font').onchange=e=>{cur.font=set.font=e.target.value;saveSet();render()};
 seg('align',()=>cur.align,v=>{cur.align=set.align=v;saveSet()});
-seg('side',()=>cur.side,v=>cur.side=v);
+seg('side',()=>cur.side,v=>{const was=cur.side;cur.side=v;const txt=lines(cur.text).length>0;
+ if(v==='centre'){
+  if(!cur.pic)status('Centre makes a picture-only label. Choose a picture first.');
+  else if(!cur.picOn){cur.picOn=true;$('picOn').checked=true}
+  if(cur.pic)status(txt?'Picture centred. The address is hidden on this label, not deleted. Choose Left or Right, or type, to bring it back.':'Picture centred and as big as the label allows.');
+ }else if(was==='centre'&&txt)status('The address is back on the label.');
+});
 seg('vpos',()=>cur.v,v=>cur.v=v);
 const step=(v,d,lo)=>Math.round(Math.min(1,Math.max(lo,v+d))*10)/10;
 $('tS').onclick=()=>{cur.tScale=step(cur.tScale,-0.1,0.3);render()};
@@ -186,7 +204,7 @@ function renderSheet(){
  const n=queue.length?queue.reduce((a,q)=>a+q.copies,0):1;
  $('grid').style.gridTemplateColumns='repeat('+G.cols+',minmax(0,1fr))';
  $('grid').innerHTML=Array.from({length:per},(_,i)=>'<button data-i="'+i+'" class="'+(i===set.start?'st':(i>set.start&&i<set.start+n?'use':''))+'" aria-label="Start on label '+(i+1)+'">'+(i+1)+'</button>').join('');
- $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(L[0]||'(blank)')+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
+ $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(L[0]&&!(q.side==='centre'&&q.picOn&&q.pic)?L[0]:(q.picOn&&q.pic?'Picture only':'(blank)'))+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
   :'<li class="note">Nothing added yet. Print prints the label in the preview. Use Add to sheet to print several different labels together.</li>';
  render();
 }
@@ -196,7 +214,7 @@ $('queue').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+
  if(b.classList.contains('del')){queue.splice(i,1);if(editing===i){editing=-1}else if(editing>i)editing--;renderSheet();return}
  editing=i;cur=clone(queue[i]);syncForm();renderSheet();status('Editing this label. Change it, then tap Update label.');window.scrollTo({top:0,behavior:'smooth'})};
 $('clearQ').onclick=async()=>{if(!queue.length)return;if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
-$('add').onclick=()=>{if(!lines(cur.text).length){status('Type an address first.');return}
+$('add').onclick=()=>{if(!hasContent(cur)){status('Type an address first.');return}
  if(editing>=0){queue[editing]=clone(cur);editing=-1;status('Label updated.')}else{queue.push(clone(cur));status('Added. Type the next address, or tap Print.')}
  cur.text='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet()};
 
@@ -211,7 +229,7 @@ function plan(test){
 }
 function preview(){
  const P=plan(false),{G}=P;
- if(!P.items.some(it=>lines(it.text).length)){status('Type an address first.');return}
+ if(!P.items.some(hasContent)){status('Type an address first.');return}
  const pg=$('pages');pg.innerHTML='';
  const cssW=Math.min(document.documentElement.dataset.device==='desktop'?560:680,window.innerWidth-28),k=cssW/G.pw,dpr=window.devicePixelRatio||1;
  P.pages.forEach((page,n)=>{
@@ -232,7 +250,7 @@ $('pvP').onclick=()=>{$('pvw').hidden=true;makePdf(false)};
 
 async function makePdf(test){
  const P=plan(test),{f,G,per}=P,o=G.pw>G.ph?'l':'p';
- if(!test&&!P.items.some(it=>lines(it.text).length)){status('Type an address first.');return}
+ if(!test&&!P.items.some(hasContent)){status('Type an address first.');return}
  status('Making the PDF…');
  const doc=new window.jspdf.jsPDF({unit:'mm',format:[G.pw,G.ph],orientation:o});
  if(test){doc.setDrawColor(120);doc.setLineWidth(0.2);for(let s=0;s<per;s++){const p=P.pos(s);doc.rect(p.x,p.y,G.w,G.h)}}
