@@ -176,18 +176,18 @@ html[data-device=desktop] .pvh{max-width:1180px}
 
 
 <div class="gate" id="gate" hidden><div class="in">
-  <h2 id="gTitle">Address Printer is invite only</h2>
-  <p class="note" id="gIntro">Create your account with the invite key you were sent. Your address book then syncs between your devices. You need a signal for this, once.</p>
+  <h2 id="gTitle">Sync between your devices</h2>
+  <p class="note" id="gIntro">Make a free account and your address book stays the same on all your devices.</p>
   <form class="panel" id="gForm" novalidate>
     <label class="f">Email<input type="email" id="gEmail" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
     <label class="f">Password<input type="password" id="gPass" autocomplete="new-password"></label>
     <label class="f" id="gPass2Wrap">Type the password again<input type="password" id="gPass2" autocomplete="new-password"></label>
-    <label class="f" id="gKeyWrap">Invite key<input type="text" id="gKey" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;font-family:ui-monospace,monospace"></label>
     <p class="err" id="gErr" role="alert"></p>
     <button class="btn pri" id="gGo" type="submit">Create account</button>
   </form>
   <button class="link" id="gSwap" type="button">I already have an account</button>
-  <p class="note">Your addresses are kept on this device and in Address Printer's own online store, so your devices can sync. They are never shared.</p>
+  <button class="link" id="gClose" type="button">Not now</button>
+  <p class="note">Without an account, your addresses stay on this device. With one, a copy is also kept in Address Printer's own online store so your devices can sync. They are never shared, and you can delete your account at any time.</p>
 </div></div>
 <div class="dlg" id="acct" hidden><div class="box">
   <b>Account</b>

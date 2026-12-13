@@ -1,5 +1,5 @@
 -- Address Printer sync service. Addresses are kept here, apart from GazSafe.
--- Invite keys stay in the gazsafe-beta database (bound as KEYS), so they are made on the same Invite Keys page.
+-- No invite keys: the accounts.invite column is left over and stays empty.
 CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, pass_hash TEXT NOT NULL, created TEXT, invite TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(token_hash TEXT PRIMARY KEY, account INTEGER NOT NULL, label TEXT, created TEXT, last_seen TEXT, version TEXT);
 CREATE INDEX IF NOT EXISTS devices_account ON devices(account);

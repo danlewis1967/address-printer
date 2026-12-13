@@ -28,9 +28,9 @@ window.Sync=(function(){
   const getMap=()=>{try{return JSON.parse(ls.get('map'))||{}}catch(e){return{}}};
   const setMap=m=>ls.set('map',JSON.stringify(m));
 
-  async function start(res,email){ls.set('token',res.token);ls.set('email',email.trim().toLowerCase());ls.set('since','0');ls.del('locked');setMap({});schedule(0);}
-  async function register(email,password,invite){
-    const res=await api('/register',{email,pass:await derive(email,password),invite,label:label(),version:window.APP_VERSION});
+  async function start(res,email){ls.set('token',res.token);ls.set('email',email.trim().toLowerCase());ls.set('since','0');setMap({});schedule(0);}
+  async function register(email,password){
+    const res=await api('/register',{email,pass:await derive(email,password),label:label(),version:window.APP_VERSION});
     await start(res,email);
   }
   async function login(email,password){
@@ -84,7 +84,6 @@ window.Sync=(function(){
       status('Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
     }catch(e){
       if(e.status===401){['token','since','map'].forEach(ls.del);status('Signed out');hooks.lock('Please sign in again.');}
-      else if(e.status===402){ls.set('locked','1');status('Invite key switched off');hooks.lock(e.message);}
       else if(!e.status)status(navigator.onLine===false?'Offline – will sync later':'Can\'t reach sync – will try later');
       else status(e.message);
     }finally{
@@ -103,6 +102,6 @@ window.Sync=(function(){
     try{fetch(SERVICE+'/log',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},ls.get('token')?{Authorization:'Bearer '+ls.get('token')}:{}),body:JSON.stringify({message,detail,version:window.APP_VERSION,label:label()})}).catch(()=>{});}catch(e){}
   }
   return{init,register,login,signOut,deleteAccount,schedule,now,signedIn,report,
-    email:()=>ls.get('email')||'',locked:()=>!!ls.get('locked'),lastSync:()=>ls.get('lastSync'),
+    email:()=>ls.get('email')||'',lastSync:()=>ls.get('lastSync'),
     onStatus:f=>{listeners.push(f);f(text);}};
 })();

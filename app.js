@@ -47,7 +47,7 @@ const SYNCED=['ret','retOn','font','align','fmt','nx','ny','outline'];   // the 
 const sortBook=()=>book.sort((a,b)=>a.t.localeCompare(b.t,'en-GB',{sensitivity:'base'}));
 function saveSet(){lsSet('ap-set',set);Sync.schedule();}
 function saveBook(){lsSet('ap-book',book);Sync.schedule();}
-function whereNote(){$('where').textContent=Sync.signedIn()?'Your address book syncs between your devices.':'';}
+function whereNote(){const on=Sync.signedIn();$('where').textContent=on?'Your address book syncs between your devices.':'Your address book is saved on this device. To keep it the same on other devices, tap Sync at the top.';$('acctBtn').textContent=on?'Account':'Sync';if(!on)$('acctBtn').classList.remove('on');}
 Sync.init({
   records:()=>book.map(b=>({type:'addr',uid:b.uid,data:JSON.stringify({t:b.t})})).concat([{type:'settings',uid:'settings',data:JSON.stringify(Object.fromEntries(SYNCED.map(k=>[k,set[k]])))}]),
   apply(rows){
@@ -63,7 +63,7 @@ Sync.init({
     if(b){sortBook();lsSet('ap-book',book);renderBook()}
     if(st){lsSet('ap-set',set);syncForm();renderSheet()}
   },
-  clearLocal(){book=[];queue=[];editing=-1;set.ret='';set.retOn=false;cur=blank();lsSet('ap-book',book);lsSet('ap-set',set);syncForm();renderBook();renderSheet();showGate('signup')},
+  clearLocal(){book=[];queue=[];editing=-1;set.ret='';set.retOn=false;cur=blank();lsSet('ap-book',book);lsSet('ap-set',set);syncForm();renderBook();renderSheet();$('gate').hidden=true;whereNote()},
   lock(msg){showGate('signin',msg)}
 });
 
@@ -256,13 +256,13 @@ $('test').onclick=()=>makePdf(true);
 syncForm();renderBook();renderSheet();whereNote();
 /* -- the rest is in the part below -- */
 
-/* ---------- invite-only sign-in (needs a signal once, then works offline) ---------- */
+/* ---------- optional free account, only for syncing between devices ---------- */
 let gMode='signup';
 function showGate(mode,msg){
   gMode=mode;const up=mode==='signup';
-  $('gTitle').textContent=up?'Address Printer is invite only':'Sign in to Address Printer';
-  $('gIntro').textContent=up?'Create your account with the invite key you were sent. Your address book then syncs between your devices. You need a signal for this, once.':'Sign in with the email and password you chose. You need a signal for this, once.';
-  $('gPass2Wrap').hidden=!up;$('gKeyWrap').hidden=!up;
+  $('gTitle').textContent=up?'Sync between your devices':'Sign in to Address Printer';
+  $('gIntro').textContent=up?'Make a free account and your address book stays the same on all your devices. You do not need one to print. You need a signal for this, once.':'Sign in with the email and password you chose. You need a signal for this, once.';
+  $('gPass2Wrap').hidden=!up;
   $('gPass').autocomplete=up?'new-password':'current-password';
   $('gGo').textContent=up?'Create account':'Sign in';
   $('gSwap').textContent=up?'I already have an account':'I need to create an account';
@@ -275,20 +275,19 @@ $('gForm').onsubmit=async e=>{
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent='Please check the email address.';return}
   if(up&&pass.length<8){err.textContent='Please use at least 8 characters for the password.';return}
   if(up&&pass!==$('gPass2').value){err.textContent='The two passwords are different.';return}
-  if(up&&!$('gKey').value.trim()){err.textContent='Please type your invite key.';return}
   if(!pass){err.textContent='Please type your password.';return}
   err.textContent='';$('gGo').disabled=true;$('gGo').textContent='Please wait…';
   try{
-    if(up)await Sync.register(email,pass,$('gKey').value.trim().toUpperCase().replace(/\s+/g,''));else await Sync.login(email,pass);
+    if(up)await Sync.register(email,pass);else await Sync.login(email,pass);
     $('gate').hidden=true;$('gPass').value=$('gPass2').value='';whereNote();status(up?'Account made. Welcome!':'Signed in. Your address book is syncing.');
   }catch(x){err.textContent=x.status?x.message:'Cannot reach the sync service. Check your signal and try again.';$('gGo').disabled=false;$('gGo').textContent=up?'Create account':'Sign in'}
 };
-if(!Sync.signedIn())showGate('signup');else if(Sync.locked())showGate('signin','Your invite key has been switched off.');
+$('gClose').onclick=()=>{$('gate').hidden=true};
 
 /* ---------- account panel ---------- */
 const acctBtn=$('acctBtn');
-Sync.onStatus(t=>{$('aSync').textContent=t||'';acctBtn.classList.toggle('on',/^Synced/.test(t||''));acctBtn.textContent=/Syncing/.test(t||'')?'Syncing…':'Account'});
-acctBtn.onclick=()=>{$('aEmail').textContent=Sync.email();const l=Sync.lastSync();if(!$('aSync').textContent&&l)$('aSync').textContent='Last synced '+new Date(l).toLocaleString('en-GB');$('acct').hidden=false};
+Sync.onStatus(t=>{$('aSync').textContent=t||'';acctBtn.classList.toggle('on',/^Synced/.test(t||''));acctBtn.textContent=/Syncing/.test(t||'')?'Syncing…':Sync.signedIn()?'Account':'Sync'});
+acctBtn.onclick=()=>{if(!Sync.signedIn()){showGate('signup');return}$('aEmail').textContent=Sync.email();const l=Sync.lastSync();if(!$('aSync').textContent&&l)$('aSync').textContent='Last synced '+new Date(l).toLocaleString('en-GB');$('acct').hidden=false};
 $('aClose').onclick=()=>{$('acct').hidden=true};
 $('aNow').onclick=()=>Sync.now();
 $('aOut').onclick=async()=>{$('acct').hidden=true;if(await ask('Sign out? Your addresses stay safe online and come back when you sign in again. This device\'s copy is removed.',['Sign out','Cancel'])!=='Sign out')return;
