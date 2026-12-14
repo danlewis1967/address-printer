@@ -288,7 +288,7 @@ function showGate(mode,msg){
   gMode=mode;const up=mode==='signup';
   $('gTitle').textContent=up?'Sync between your devices':'Sign in to Address Printer';
   $('gIntro').textContent=up?'Make a free account and your address book stays the same on all your devices. You do not need one to print. You need a signal for this, once.':'Sign in with the email and password you chose. You need a signal for this, once.';
-  $('gPass2Wrap').hidden=!up;
+  $('gPass2Wrap').hidden=!up;$('gAgreeWrap').hidden=!up;$('gAgree').checked=false;
   $('gPass').autocomplete=up?'new-password':'current-password';
   $('gGo').textContent=up?'Create account':'Sign in';
   $('gSwap').textContent=up?'I already have an account':'I need to create an account';
@@ -301,6 +301,7 @@ $('gForm').onsubmit=async e=>{
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent='Please check the email address.';return}
   if(up&&pass.length<8){err.textContent='Please use at least 8 characters for the password.';return}
   if(up&&pass!==$('gPass2').value){err.textContent='The two passwords are different.';return}
+  if(up&&!$('gAgree').checked){err.textContent='Please tick the box to show you understand that a forgotten password can\'t be reset.';return}
   if(!pass){err.textContent='Please type your password.';return}
   err.textContent='';$('gGo').disabled=true;$('gGo').textContent='Please wait…';
   try{

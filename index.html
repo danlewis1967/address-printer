@@ -112,6 +112,16 @@ html[data-device=desktop] ul.list{max-height:420px}
 html[data-device=desktop] .bar div{max-width:1180px;grid-template-columns:repeat(3,minmax(0,200px));justify-content:end}
 html[data-device=desktop] #pages{max-width:1180px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
 html[data-device=desktop] .pvh{max-width:1180px}
+
+.store{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:15px}
+.store h3{margin:0 0 6px;font-size:17px}
+.store p{margin:8px 0}.store ul{margin:6px 0;padding-left:20px}.store li{margin:6px 0}
+.store .warn{background:light-dark(#fff4d6,#3a2f10);border-radius:10px;padding:10px 12px}
+.chk.tick{align-items:flex-start;font-weight:400;font-size:15px;min-height:0}
+.chk.tick input{margin-top:2px;flex:none}
+[hidden]{display:none!important}
+.lockbox{background:light-dark(#e7f6ec,#12301d);border:1px solid light-dark(#9fd8b1,#2f6b43);border-radius:12px;padding:12px 14px;margin:0;font-size:15px}
+.lockbox a{color:var(--blue);font-weight:700}
 </style>
 </head>
 <body>
@@ -183,21 +193,36 @@ html[data-device=desktop] .pvh{max-width:1180px}
 <div class="gate" id="gate" hidden><div class="in">
   <h2 id="gTitle">Sync between your devices</h2>
   <p class="note" id="gIntro">Make a free account and your address book stays the same on all your devices.</p>
+  <p class="lockbox">🔒 <b>Your addresses are locked with your password before they leave this device.</b> Nobody else can read them, not even Dan's AI Lab. <a href="#storeT">What is stored</a></p>
   <form class="panel" id="gForm" novalidate>
     <label class="f">Email<input type="email" id="gEmail" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
     <label class="f">Password<input type="password" id="gPass" autocomplete="new-password"></label>
     <label class="f" id="gPass2Wrap">Type the password again<input type="password" id="gPass2" autocomplete="new-password"></label>
+    <label class="chk tick" id="gAgreeWrap"><input type="checkbox" id="gAgree"> I understand: if I forget my password, my online copy can't be unlocked by anyone, so I'll keep it safe.</label>
     <p class="err" id="gErr" role="alert"></p>
     <button class="btn pri" id="gGo" type="submit">Create account</button>
   </form>
   <button class="link" id="gSwap" type="button">I already have an account</button>
   <button class="link" id="gClose" type="button">Not now</button>
-  <p class="note">Without an account, your addresses stay on this device. With one, a copy is also kept in Address Printer's own online store so your devices can sync. They are never shared, and you can delete your account at any time.</p>
+  <section class="store" aria-labelledby="storeT">
+    <h3 id="storeT">What is stored online, and who can read it</h3>
+    <p><b>Without an account, nothing leaves this device.</b> Your addresses stay on this phone or computer only.</p>
+    <p>With an account, this is kept in Address Printer's online store so your devices can sync:</p>
+    <ul>
+      <li><b>Your email address</b>, so you can sign in on your other devices. It is never used for anything else, and you will not get emails.</li>
+      <li><b>Your password, scrambled.</b> It can't be turned back into your real password.</li>
+      <li><b>Your addresses and settings, locked.</b> They are locked on your device with your password before they are sent (this is called <i>end-to-end encryption</i>). Only your own devices can unlock them. <b>Dan's AI Lab can't read them, and nor can anyone else.</b></li>
+    </ul>
+    <p><b>Not sent at all:</b> pictures, and labels waiting to be printed.</p>
+    <p class="warn"><b>Keep your password safe.</b> Because nobody else can unlock your addresses, a forgotten password can't be reset. The copy on your device is not affected, and you can start a new account.</p>
+    <p>You can delete your account and everything stored online at any time, from Account &gt; Delete online account.</p>
+  </section>
 </div></div>
 <div class="dlg" id="acct" hidden><div class="box">
   <b>Account</b>
   <p id="aEmail" class="mut"></p>
   <p id="aSync"></p>
+  <p class="note lockline">🔒 Your addresses are locked on this device with your password before they are sent. Only your own devices can read them.</p>
   <div class="row"><button class="btn pri" id="aNow">Sync now</button><button class="btn" id="aClose">Close</button></div>
   <div class="row"><button class="btn" id="aOut">Sign out</button><button class="btn" id="aDel">Delete online account</button></div>
 </div></div>

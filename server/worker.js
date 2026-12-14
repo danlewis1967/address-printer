@@ -1,4 +1,5 @@
-// Address Printer sync service. Email + password accounts (free, no invite key), each device keeps a token, and records carry a number (seq) so devices fetch only
+// Address Printer sync service. Stores only end-to-end encrypted data (locked on the device; this service cannot read it).
+// Email + password accounts (free, no invite key), each device keeps a token, and records carry a number (seq) so devices fetch only
 // what changed. Address data lives in DB (its own database). No secrets in this file.
 const TYPES=['addr','settings'];
 const now=()=>new Date().toISOString();
@@ -95,6 +96,8 @@ const ROUTES={
       if(!TYPES.includes(c.type)||typeof c.uid!=='string'||!c.uid||c.uid.length>60)continue;
       const data=c.deleted?null:String(c.data||'');
       if(data&&data.length>100_000)throw new Stop(413,'One item is too large to sync');
+      // end-to-end encryption: only locked data is ever stored, never readable addresses
+      if(data&&!/^\{"v":1,"iv":"[A-Za-z0-9+/=]+","ct":"[A-Za-z0-9+/=]+"\}$/.test(data))throw new Stop(426,'Please close Address Printer and open it again to update it.');
       const old=await q(env,'SELECT seq,deleted,data FROM records WHERE account=? AND type=? AND uid=?',d.account,c.type,c.uid).first();
       if(old&&old.seq!==c.base){out.refused.push({type:c.type,uid:c.uid});continue;}
       if(old&&!old.deleted){ // keep earlier copies for 90 days: every deletion, otherwise one a day
