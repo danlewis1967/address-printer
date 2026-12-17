@@ -38,7 +38,7 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let set=Object.assign({fmt:'L7160',start:0,outline:false,nx:0,ny:0,ret:'',retOn:false,font:'helvetica',align:'left'},lsGet('ap-set')||{});
 let book=lsGet('ap-book')||[];
 let queue=[],editing=-1,lastSize=0;
-const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,copies:1});
+const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,copies:1,cap:'',capOn:false});
 let cur=blank();
 
 /* ---------- storage: this device, synced to your account ---------- */
@@ -82,6 +82,23 @@ function layout(it,W,H){
   const lh=rs*1.15*PT;rh=rl.length*lh;rw=Math.max(...rl.map(l=>mw(l,rs,it.font,'italic')));
   rl.forEach((l,i)=>ops.push({k:'t',s:l,x:p+IW,y:p+IH-(rl.length-1-i)*lh-0.22*rs*PT,z:rs,f:it.font,st:'italic',a:'right'}));}
  let pw=0;
+ if(it.picOn&&it.pic&&it.pw&&it.side==='centre'&&it.capOn&&lines(it.cap).length){
+  // picture with its own centred caption underneath: picture shrinks for extra lines, then text shrinks if the picture would drop below a third of the label height
+  const ar=it.pw/it.ph,bx={x:p,w:IW,h:rh?IH-rh-g:IH},minH=Math.min(H/3,bx.h);
+  const paras=lines(it.cap),f=it.font;
+  let size=Math.max(7,Math.min(36,0.16*H/(1.2*PT)))*it.tScale,L=[],lh=0,capH=0;
+  for(;;){
+   L=paras.flatMap(t=>wrap(t,bx.w,size,f,'normal'));lh=size*1.2*PT;capH=L.length*lh;
+   const wide=Math.max(...L.map(l=>mw(l,size,f,'normal')))>bx.w+0.01;
+   if(!wide&&bx.h-capH-g>=minH)break;
+   if(size<=3)break;size=Math.max(3,size*0.95);
+  }
+  const availH=Math.max(1,bx.h-capH-g),w0=Math.min(bx.w,availH*ar),w=w0*it.pScale,h=w/ar,tot=h+g+capH;
+  const top=it.v==='top'?p:it.v==='bottom'?p+bx.h-tot:p+(bx.h-tot)/2;
+  ops.push({k:'i',src:it.pic,x:bx.x+(bx.w-w)/2,y:top,w,h});
+  L.forEach((l,i)=>ops.push({k:'t',s:l,x:bx.x+bx.w/2,y:top+h+g+i*lh+0.88*size*PT,z:size,f,st:'normal',a:'center'}));
+  return{ops,size,hidden:lines(it.text).length>0};
+ }
  if(it.picOn&&it.pic&&it.pw&&it.side==='centre'){
   const ar=it.pw/it.ph,fit=(bw,bh)=>{const w=Math.min(bw,bh*ar);return{w,h:w/ar}};
   // above the return address across the full width, or full height beside it: whichever gives the bigger picture
@@ -121,6 +138,10 @@ function render(){
  $('pInfo').textContent=cur.pic?Math.round(cur.pScale*100)+'% of the biggest size':'No picture chosen';
  const qn=queue.reduce((a,q)=>a+q.copies,0);$('qn').textContent=qn?'('+qn+')':'';
  $('add').textContent=editing>=0?'Update label':'Add to sheet';
+ const capAvail=cur.side==='centre'&&!!cur.pic&&cur.picOn,capEff=capAvail&&!!cur.capOn;
+ $('capBox').hidden=!capAvail;$('capF').hidden=!capEff;$('capNote').hidden=!capEff;
+ for(const b of $('align').querySelectorAll('button'))b.disabled=capEff;
+ $('alignNote').hidden=!capEff;
 }
 function status(m){$('status').textContent=m;}
 {let lastW=-1,raf=0;
@@ -131,17 +152,17 @@ function status(m){$('status').textContent=m;}
 function seg(id,get,setv){const el=$(id);el.onclick=e=>{const b=e.target.closest('button');if(!b)return;setv(b.dataset.v);paintSeg(id,get());render()};}
 function paintSeg(id,v){for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));}
 function syncForm(){
- $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;
+ $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;$('capOn').checked=!!cur.capOn;$('cap').value=cur.cap||'';
  paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);
  $('fmt').value=set.fmt;$('nx').value=set.nx;$('ny').value=set.ny;$('outline').checked=set.outline;
 }
 for(const t of document.querySelectorAll('.tabs button'))t.onclick=()=>{for(const b of document.querySelectorAll('.tabs button')){const on=b===t;b.setAttribute('aria-selected',String(on));$('t-'+b.dataset.t).hidden=!on}};
 $('addr').oninput=e=>{const grew=e.target.value.length>cur.text.length;cur.text=e.target.value;
- if(grew&&cur.side==='centre'&&cur.picOn&&cur.pic){cur.side='right';paintSeg('side','right');status('Picture moved to the right to make room for the address.')}
+ if(grew&&cur.side==='centre'&&cur.picOn&&cur.pic&&!cur.capOn){cur.side='right';paintSeg('side','right');status('Picture moved to the right to make room for the address.')}
  render()};
 /* New label: empty box, cursor at the start, ready to type */
 $('newLabel').onclick=()=>{
-  editing=-1;cur.text='';cur.tScale=1;cur.copies=1;$('addr').value='';
+  editing=-1;cur.text='';cur.cap='';$('cap').value='';cur.tScale=1;cur.copies=1;$('addr').value='';
   document.querySelector('.tabs [data-t=addr]').click();
   render();renderSheet();
   const box=$('addr');box.focus();box.setSelectionRange(0,0);box.scrollIntoView({block:'center',behavior:'smooth'});
@@ -165,6 +186,8 @@ $('tS').onclick=()=>{cur.tScale=step(cur.tScale,-0.1,0.3);render()};
 $('tB').onclick=()=>{if(cur.tScale>=1)status('That is already the biggest size that fits.');cur.tScale=step(cur.tScale,0.1,0.3);render()};
 $('pS').onclick=()=>{cur.pScale=step(cur.pScale,-0.1,0.1);render()};
 $('pB').onclick=()=>{cur.pScale=step(cur.pScale,0.1,0.1);render()};
+$('capOn').onchange=e=>{cur.capOn=e.target.checked;render();if(cur.capOn){status('Type the text for under the picture.');$('cap').focus()}};
+$('cap').oninput=e=>{cur.cap=e.target.value;render()};
 $('picOn').onchange=e=>{cur.picOn=e.target.checked;if(cur.picOn&&!cur.pic)status('Now tap Choose picture.');render()};
 $('picFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
  rd.onload=()=>{const i=new Image();i.onload=()=>{const sc=Math.min(1,1000/Math.max(i.width,i.height)),w=Math.round(i.width*sc),h=Math.round(i.height*sc),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);
@@ -206,7 +229,7 @@ function renderSheet(){
  const n=queue.length?queue.reduce((a,q)=>a+q.copies,0):1;
  $('grid').style.gridTemplateColumns='repeat('+G.cols+',minmax(0,1fr))';
  $('grid').innerHTML=Array.from({length:per},(_,i)=>'<button data-i="'+i+'" class="'+(i===set.start?'st':(i>set.start&&i<set.start+n?'use':''))+'" aria-label="Start on label '+(i+1)+'">'+(i+1)+'</button>').join('');
- $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(L[0]&&!(q.side==='centre'&&q.picOn&&q.pic)?L[0]:(q.picOn&&q.pic?'Picture only':'(blank)'))+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
+ $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(q.side==='centre'&&q.picOn&&q.pic&&q.capOn&&lines(q.cap).length?lines(q.cap)[0]:L[0]&&!(q.side==='centre'&&q.picOn&&q.pic)?L[0]:(q.picOn&&q.pic?'Picture only':'(blank)'))+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
   :'<li class="note">Nothing added yet. Print prints the label in the preview. Use Add to sheet to print several different labels together.</li>';
  render();
 }
@@ -218,7 +241,7 @@ $('queue').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+
 $('clearQ').onclick=async()=>{if(!queue.length)return;if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
 $('add').onclick=()=>{if(!hasContent(cur)){status('Type an address first.');return}
  if(editing>=0){queue[editing]=clone(cur);editing=-1;status('Label updated.')}else{queue.push(clone(cur));status('Added. Type the next address, or tap Print.')}
- cur.text='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet()};
+ cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet()};
 
 /* ---------- PDF ---------- */
 /* plan: which label goes in which slot on which page (used by Preview and Print) */
@@ -270,7 +293,15 @@ async function makePdf(test){
  const name=test?'Label test page.pdf':'Address labels.pdf',blob=doc.output('blob');
  const done=()=>{if(!test&&!f.page){set.start=slot%per;saveSet();renderSheet()}};
  const file=new File([blob],name,{type:'application/pdf'});
- if(navigator.canShare&&navigator.canShare({files:[file]})){
+ if(document.documentElement.dataset.device==='desktop'){
+  // computer: open the normal print window (choose printer, A4, scale 100%) instead of the Share panel
+  const url=URL.createObjectURL(blob),fr=document.createElement('iframe');
+  fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  let fell=false;const fallback=()=>{if(fell)return;fell=true;const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();status('PDF saved. Open it and print.')};
+  fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print();done();status(test?'Print window opened. Use plain paper for the test page.':'Print window opened.')}catch(e){fallback()}};
+  fr.src=url;document.body.append(fr);
+  setTimeout(()=>{fr.remove();URL.revokeObjectURL(url)},300000);
+ }else if(navigator.canShare&&navigator.canShare({files:[file]})){
   try{await navigator.share({files:[file],title:name});done();status(test?'Test page sent. Print it on plain paper.':'Sent to print.')}
   catch(e){status(e&&e.name==='AbortError'?'Cancelled.':'Could not open the share sheet ('+(e&&e.message||'error')+').')}
  }else{
