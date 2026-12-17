@@ -65,10 +65,10 @@ ul.list li{display:flex;gap:6px;align-items:stretch}
 .qty{display:flex;align-items:center;gap:2px}
 .qty button{width:40px;min-height:44px;border:1px solid var(--line);background:none;border-radius:10px;font-weight:700}
 .qty span{min-width:26px;text-align:center;font-weight:700}
-.grid{display:grid;gap:4px;max-width:260px}
+.grid{display:grid;gap:4px;max-width:340px;padding:8px;border:1px solid var(--line);border-radius:6px;background:light-dark(#f7f8fb,#0b101a)}
 .grid button{aspect-ratio:1.6;border:1px solid var(--line);background:light-dark(#fff,#0f1420);border-radius:4px;padding:0;font-size:12px;color:var(--mut)}
 .grid button.use{background:var(--soft);color:var(--blue);font-weight:700}
-.grid button.st{background:var(--red);color:#fff;border-color:var(--red)}
+.grid button.used{background:light-dark(#e3e6ec,#222a3a);color:var(--mut);border-style:dashed;font-weight:700}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .demo{background:#fff8e1;border:2px solid #e0b100;border-radius:12px;padding:12px 14px;margin:4px 0 10px}.demo p{margin:6px 0 10px;font-size:15px;line-height:1.4}.smp{font:600 11px system-ui,sans-serif;background:#e0b100;color:#1c1633;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
 .note{font-size:14px;color:var(--mut);margin:0}
@@ -179,10 +179,10 @@ html[data-device=desktop] .pvh{max-width:1180px}
 
 <section class="tab" id="t-sheet" hidden>
   <label class="f">Paper or label sheet<select id="fmt"></select></label>
-  <div id="gridWrap"><p class="note">Tap the label to start on (for part-used sheets).</p><div class="grid" id="grid"></div></div>
+  <div id="gridWrap"><p class="note">Your label sheet. Tap a label that has already been used to grey it out (tap again to bring it back). Printing fills the free labels in order and skips the used ones. Labels you print are marked as used for next time.</p><div class="grid" id="grid"></div><p class="note" id="sheetInfo"></p><div class="row"><button class="btn" id="skipLbl" type="button">Skip next label</button><button class="btn" id="newSheet" type="button">New sheet (all free)</button></div></div>
   <h2>Added labels</h2>
   <ul class="list" id="queue"></ul>
-  <div class="row"><button class="btn" id="clearQ">Clear all</button></div>
+  <div class="row"><button class="btn" id="lastQ">Remove last label</button><button class="btn" id="clearQ">Clear all</button></div>
   <h2>Fine-tuning</h2>
   <div class="two"><label class="f">Move right (mm)<input type="number" id="nx" step="0.5" inputmode="decimal"></label><label class="f">Move down (mm)<input type="number" id="ny" step="0.5" inputmode="decimal"></label></div>
   <label class="chk"><input type="checkbox" id="outline"> Print label outline</label>

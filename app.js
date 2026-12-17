@@ -35,7 +35,10 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 
-let set=Object.assign({fmt:'L7160',start:0,outline:false,nx:0,ny:0,ret:'',retOn:false,font:'helvetica',align:'left'},lsGet('ap-set')||{});
+let set=Object.assign({fmt:'L7160',start:0,used:{},outline:false,nx:0,ny:0,ret:'',retOn:false,font:'helvetica',align:'left'},lsGet('ap-set')||{});
+if(!set.used||typeof set.used!=='object'||Array.isArray(set.used))set.used={};
+if(set.start>0&&!set.used[set.fmt]){set.used[set.fmt]=Array.from({length:set.start},(_,i)=>i)}
+set.start=0;
 let book=lsGet('ap-book')||[];
 let queue=[],editing=-1,lastSize=0;
 const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,copies:1,cap:'',capOn:false});
@@ -193,7 +196,7 @@ $('picFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return
  rd.onload=()=>{const i=new Image();i.onload=()=>{const sc=Math.min(1,1000/Math.max(i.width,i.height)),w=Math.round(i.width*sc),h=Math.round(i.height*sc),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);
   cur.pic=c.toDataURL('image/jpeg',0.85);cur.pw=w;cur.ph=h;cur.picOn=true;cur.pScale=1;$('picOn').checked=true;render();status('Picture added.')};
   i.onerror=()=>status('That picture could not be opened. Try a JPEG or PNG.');i.src=rd.result};rd.readAsDataURL(f);e.target.value=''};
-$('fmt').onchange=e=>{set.fmt=e.target.value;set.start=0;saveSet();renderSheet();render()};
+$('fmt').onchange=e=>{set.fmt=e.target.value;saveSet();renderSheet();render()};
 $('nx').onchange=e=>{set.nx=parseFloat(e.target.value)||0;saveSet()};
 $('ny').onchange=e=>{set.ny=parseFloat(e.target.value)||0;saveSet()};
 $('outline').onchange=e=>{set.outline=e.target.checked;saveSet()};
@@ -225,32 +228,57 @@ $('saveAddr').onclick=async()=>{const t=lines(cur.text).join('\n');if(!t){status
 /* ---------- sheet and queue ---------- */
 const clone=o=>JSON.parse(JSON.stringify(o));
 function renderSheet(){
- const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows;$('gridWrap').hidden=!!f.page||per<2;
+ const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows;$('gridWrap').hidden=!!f.page;
  const n=queue.length?queue.reduce((a,q)=>a+q.copies,0):1;
+ const used=new Set(set.used[f.id]||[]),PL=plan(false),planned=new Set(PL.pages[0].map(x=>x.slot)),freeN=per-used.size;
  $('grid').style.gridTemplateColumns='repeat('+G.cols+',minmax(0,1fr))';
- $('grid').innerHTML=Array.from({length:per},(_,i)=>'<button data-i="'+i+'" class="'+(i===set.start?'st':(i>set.start&&i<set.start+n?'use':''))+'" aria-label="Start on label '+(i+1)+'">'+(i+1)+'</button>').join('');
+ $('grid').innerHTML=Array.from({length:per},(_,i)=>{const u=used.has(i),pl=!u&&planned.has(i)&&PL.fresh===false;
+  return '<button data-i="'+i+'" style="aspect-ratio:'+(G.w/G.h).toFixed(3)+'" class="'+(u?'used':pl?'use':'')+'" aria-pressed="'+u+'" aria-label="Label '+(i+1)+': '+(u?'used. Tap to mark free':'free. Tap to mark used')+'">'+(u?'&#10005;':(i+1))+'</button>'}).join('');
+ $('sheetInfo').textContent=freeN>0?freeN+' of '+per+' labels free on this sheet.':'No labels free. The next print starts on a fresh sheet.';
  $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(q.side==='centre'&&q.picOn&&q.pic&&q.capOn&&lines(q.cap).length?lines(q.cap)[0]:L[0]&&!(q.side==='centre'&&q.picOn&&q.pic)?L[0]:(q.picOn&&q.pic?'Picture only':'(blank)'))+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
   :'<li class="note">Nothing added yet. Print prints the label in the preview. Use Add to sheet to print several different labels together.</li>';
  render();
 }
-$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;set.start=+b.dataset.i;saveSet();renderSheet()};
+function usedSet(){return new Set(set.used[set.fmt]||[])}
+function saveUsed(u){set.used[set.fmt]=[...u].sort((a,b)=>a-b);saveSet();renderSheet()}
+$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;const u=usedSet(),i=+b.dataset.i;u.has(i)?u.delete(i):u.add(i);saveUsed(u)};
+$('skipLbl').onclick=()=>{const G=geo(fmtOf(set.fmt)),per=G.cols*G.rows,u=usedSet();let k=0;while(k<per&&u.has(k))k++;if(k>=per){status('No free labels left on this sheet.');return}u.add(k);saveUsed(u);status('Label '+(k+1)+' skipped. The next free label is used first.')};
+$('newSheet').onclick=()=>{saveUsed(new Set());status('New sheet: every label is free.')};
 $('queue').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
  if(b.dataset.m){queue[i].copies=Math.max(1,Math.min(99,queue[i].copies+(+b.dataset.m)));if(i===editing)cur.copies=queue[i].copies;renderSheet();return}
  if(b.classList.contains('del')){queue.splice(i,1);if(editing===i){editing=-1}else if(editing>i)editing--;renderSheet();return}
  editing=i;cur=clone(queue[i]);syncForm();renderSheet();status('Editing this label. Change it, then tap Update label.');window.scrollTo({top:0,behavior:'smooth'})};
 $('clearQ').onclick=async()=>{if(!queue.length)return;if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
-$('add').onclick=()=>{if(!hasContent(cur)){status('Type an address first.');return}
+function addCurrent(){
+ if(!hasContent(cur)){status('Type an address first.');return false}
  if(editing>=0){queue[editing]=clone(cur);editing=-1;status('Label updated.')}else{queue.push(clone(cur));status('Added. Type the next address, or tap Print.')}
- cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet()};
+ cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet();return true}
+$('add').onclick=addCurrent;
+$('lastQ').onclick=()=>{if(!queue.length){status('No added labels to remove.');return}queue.pop();if(editing>=queue.length)editing=-1;renderSheet();status('Last label removed.')};
+/* Print: with just one label so far, offer to add another first so the next one goes on the next label */
+async function printFlow(){
+ const curHas=hasContent(cur),labels=queue.length+(curHas&&editing<0?1:0);
+ if(labels===1&&editing<0){
+  const a=await ask('Print this label now, or add another label first? Added labels print one after another, in the next free positions on the sheet.',['Print now','Add another label','Cancel']);
+  if(a==='Cancel')return;
+  if(a==='Add another label'){if(curHas&&!addCurrent())return;document.querySelector('.tabs [data-t=addr]').click();render();const box=$('addr');box.focus();box.scrollIntoView({block:'center',behavior:'smooth'});status('Label added. Type the next one, then tap Print.');return}
+  return makePdf(false);
+ }
+ if(queue.length&&curHas)addCurrent();
+ return makePdf(false);
+}
 
 /* ---------- PDF ---------- */
 /* plan: which label goes in which slot on which page (used by Preview and Print) */
 function plan(test){
  const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows;
  const items=test?[]:(queue.length?queue:[cur]).flatMap(it=>Array(Math.max(1,it.copies|0)).fill(it));
- const pages=[[]];let slot=f.page?0:set.start;
- for(const it of items){if(slot>=per){pages.push([]);slot=0}pages[pages.length-1].push({slot,it});slot++}
- return{f,G,per,items,pages,next:slot,pos:s=>({x:G.s+(s%G.cols)*G.hp+set.nx,y:G.t+Math.floor(s/G.cols)*G.vp+set.ny})};
+ const all=Array.from({length:per},(_,k)=>k);
+ let baseUsed=f.page?[]:(set.used[f.id]||[]).filter(k=>k<per),free=all.filter(k=>!baseUsed.includes(k)),fresh=false;
+ if(!free.length){free=all;baseUsed=[];fresh=true}
+ const pages=[[]];let slots=free,k=0;
+ for(const it of items){if(k>=slots.length){pages.push([]);slots=all;k=0}pages[pages.length-1].push({slot:slots[k],it});k++}
+ return{f,G,per,items,pages,baseUsed,fresh,pos:s=>({x:G.s+(s%G.cols)*G.hp+set.nx,y:G.t+Math.floor(s/G.cols)*G.vp+set.ny})};
 }
 function preview(){
  const P=plan(false),{G}=P;
@@ -271,7 +299,7 @@ function preview(){
 }
 $('prev').onclick=preview;
 $('pvX').onclick=()=>{$('pvw').hidden=true};
-$('pvP').onclick=()=>{$('pvw').hidden=true;makePdf(false)};
+$('pvP').onclick=()=>{$('pvw').hidden=true;printFlow()};
 
 async function makePdf(test){
  const P=plan(test),{f,G,per}=P,o=G.pw>G.ph?'l':'p';
@@ -289,9 +317,8 @@ async function makePdf(test){
     else{doc.setFont(op.f,op.st);doc.setFontSize(op.z);doc.setTextColor(0);doc.text(op.s,p.x+op.x,p.y+op.y,{align:op.a})}}
   }
  });
- const slot=P.next;
  const name=test?'Label test page.pdf':'Address labels.pdf',blob=doc.output('blob');
- const done=()=>{if(!test&&!f.page){set.start=slot%per;saveSet();renderSheet()}};
+ const done=()=>{if(!test&&!f.page){const last=P.pages[P.pages.length-1].map(x=>x.slot);set.used[f.id]=[...new Set((P.pages.length===1?P.baseUsed:[]).concat(last))].sort((a,b)=>a-b);saveSet();renderSheet()}};
  const file=new File([blob],name,{type:'application/pdf'});
  if(document.documentElement.dataset.device==='desktop'){
   // computer: open the normal print window (choose printer, A4, scale 100%) instead of the Share panel
@@ -309,7 +336,7 @@ async function makePdf(test){
   setTimeout(()=>URL.revokeObjectURL(url),60000);done();status('PDF saved. Open it and print.');
  }
 }
-$('pdf').onclick=()=>makePdf(false);
+$('pdf').onclick=printFlow;
 $('test').onclick=()=>makePdf(true);
 
 syncForm();renderBook();renderSheet();whereNote();
