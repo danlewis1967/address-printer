@@ -50,6 +50,7 @@ button{font:inherit;cursor:pointer;color:inherit}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;background:none;padding:9px 14px;min-height:44px;font-weight:700;color:var(--mut)}
 .seg button+button{border-left:1px solid var(--line)}
+.ver{font-size:12px;font-weight:400;color:var(--mut);margin-left:6px;white-space:nowrap}
 .seg button:disabled{opacity:.4}
 .seg button[aria-pressed=true]{background:var(--soft);color:var(--blue)}
 .chk{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}
@@ -126,7 +127,7 @@ html[data-device=desktop] .pvh{max-width:1180px}
 </style>
 </head>
 <body>
-<header><h1>Address <span>Printer</span></h1><button class="acct" id="acctBtn" type="button">Account</button></header>
+<header><h1>Address <span>Printer</span> <small class="ver" id="ver"></small></h1><button class="acct" id="acctBtn" type="button">Account</button></header>
 <main>
 <section class="pv" aria-label="Label preview">
   <div class="paper"><canvas id="cv" width="300" height="180"></canvas></div>

@@ -6,6 +6,7 @@ const LOG=[];
 function showErr(m){LOG.push(new Date().toLocaleString('en-GB')+'  '+m);$('err').hidden=false;if(window.Sync)Sync.report(m,'');}
 window.addEventListener('error',e=>{if(/ResizeObserver loop/.test(e.message||''))return;showErr((e.message||'Error')+' (line '+(e.lineno||'?')+')')});
 window.addEventListener('unhandledrejection',e=>showErr('Promise: '+((e.reason&&(e.reason.message||e.reason.code))||e.reason)));
+$('ver').textContent='Version '+(window.APP_VERSION||'?');
 $('errX').onclick=()=>{$('err').hidden=true};
 $('errCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));$('errMsg').textContent='Copied. It was also sent to Dan automatically.'}catch(e){$('errMsg').textContent=LOG.join(' | ')}};
 
