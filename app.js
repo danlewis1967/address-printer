@@ -4,7 +4,7 @@
 const PT=0.3528, $=id=>document.getElementById(id);
 const LOG=[];
 function showErr(m){LOG.push(new Date().toLocaleString('en-GB')+'  '+m);$('err').hidden=false;if(window.Sync)Sync.report(m,'');}
-window.addEventListener('error',e=>showErr((e.message||'Error')+' (line '+(e.lineno||'?')+')'));
+window.addEventListener('error',e=>{if(/ResizeObserver loop/.test(e.message||''))return;showErr((e.message||'Error')+' (line '+(e.lineno||'?')+')')});
 window.addEventListener('unhandledrejection',e=>showErr('Promise: '+((e.reason&&(e.reason.message||e.reason.code))||e.reason)));
 $('errX').onclick=()=>{$('err').hidden=true};
 $('errCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));$('errMsg').textContent='Copied. It was also sent to Dan automatically.'}catch(e){$('errMsg').textContent=LOG.join(' | ')}};
@@ -123,7 +123,9 @@ function render(){
  $('add').textContent=editing>=0?'Update label':'Add to sheet';
 }
 function status(m){$('status').textContent=m;}
-new ResizeObserver(()=>render()).observe($('cv').parentElement);
+{let lastW=-1,raf=0;
+ // redraw only when the box width really changes, and after the browser has finished measuring (stops the resize loop)
+ new ResizeObserver(()=>{const w=$('cv').parentElement.clientWidth;if(w===lastW)return;lastW=w;cancelAnimationFrame(raf);raf=requestAnimationFrame(render)}).observe($('cv').parentElement);}
 
 /* ---------- form wiring ---------- */
 function seg(id,get,setv){const el=$(id);el.onclick=e=>{const b=e.target.closest('button');if(!b)return;setv(b.dataset.v);paintSeg(id,get());render()};}
