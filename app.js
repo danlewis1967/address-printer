@@ -277,33 +277,6 @@ $('cap').oninput=e=>{cur.cap=e.target.value;render()};
 $('picOn').onchange=e=>{cur.picOn=e.target.checked;if(cur.picOn&&!cur.pic)status('Now tap Choose picture.');render()};
 $('picMir').onchange=e=>{cur.picMir=e.target.checked;render();status(cur.picMir?'Picture mirrored (flipped left-right).':'Picture back to normal.')};
 
-/* ---------- Max Mode: one big full-screen desktop workspace ---------- */
-function setMaxLayout(v){
- document.documentElement.dataset.maxlayout=v;lsSet('ap-maxlay',v);
- for(const b of $('maxLay').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));
-}
-function enterMax(){
- for(const id of['t-addr','t-text','t-pic','t-sheet'])$(id).hidden=false;
- document.documentElement.dataset.maxmode='on';
- $('maxBar').hidden=false;
- setMaxLayout(lsGet('ap-maxlay')||'a');
- const el=document.documentElement,rq=el.requestFullscreen||el.webkitRequestFullscreen;
- if(rq)rq.call(el).catch(()=>{});
- status('Max Mode. Everything is shown at once — pick a layout above, or Exit Max Mode to go back.');
-}
-function exitMax(){
- delete document.documentElement.dataset.maxmode;
- $('maxBar').hidden=true;
- const sel=document.querySelector('.tabs [aria-selected=true]');if(sel)sel.click();
- if(document.fullscreenElement||document.webkitFullscreenElement){
-  (document.exitFullscreen||document.webkitExitFullscreen).call(document).catch(()=>{});}
- status('Back to the normal view.');
-}
-$('maxBtn').onclick=enterMax;
-$('maxExit').onclick=exitMax;
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.documentElement.dataset.maxmode==='on')exitMax()});
-document.addEventListener('webkitfullscreenchange',()=>{if(!document.webkitFullscreenElement&&document.documentElement.dataset.maxmode==='on')exitMax()});
-for(const b of $('maxLay').querySelectorAll('button'))b.onclick=()=>setMaxLayout(b.dataset.v);
 $('picFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
  rd.onload=()=>{const i=new Image();i.onload=()=>{const sc=Math.min(1,1000/Math.max(i.width,i.height)),w=Math.round(i.width*sc),h=Math.round(i.height*sc),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);
   cur.pic=c.toDataURL('image/jpeg',0.85);cur.pw=w;cur.ph=h;cur.picOn=true;cur.pScale=1;$('picOn').checked=true;render();status('Picture added.')};
