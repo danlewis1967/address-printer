@@ -1,4 +1,6 @@
-/library/*
-  Cache-Control: public, max-age=3600
+/library/index.json
+  Cache-Control: public, max-age=300
 /library/*.webp
   Cache-Control: public, max-age=31536000, immutable
+/library/zips/*
+  Cache-Control: public, max-age=86400

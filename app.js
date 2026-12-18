@@ -29,12 +29,23 @@ const FMTS=[
 const fmtOf=id=>FMTS.find(f=>f.id===id)||FMTS[0];
 const geo=f=>f.page?{pw:f.pw,ph:f.ph,cols:1,rows:1,w:f.pw-2*f.m,h:f.ph-2*f.m,t:f.m,s:f.m,hp:0,vp:0}:{pw:210,ph:297,cols:f.c,rows:f.r,w:f.w,h:f.h,t:f.t,s:f.s,hp:f.hp,vp:f.vp};
 const PC=/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
-const hasContent=it=>lines(it.text).length>0||!!(it.picOn&&it.pic);
+/* The ready-made layouts live in layouts.js. If that file did not load, these stay empty
+   and the app carries on as a plain address printer instead of stopping altogether. */
+const LAYS=(typeof TPL==='object'&&TPL)||{},LAYORD=(typeof TPL_ORDER!=='undefined'&&TPL_ORDER)||[];
+const LAYCOLS=(typeof LAY_COLS!=='undefined'&&LAY_COLS)||[],LAYPH=(typeof LAY_PHRASES!=='undefined'&&LAY_PHRASES)||[];
+const isTpl=it=>!!(it&&it.lay&&it.lay!=='addr'&&LAYS[it.lay]);
+/* What was last put on the sheet. After Add to sheet, things that are carried over on purpose
+   (the picture, your return address, FRAGILE and so on) are still in the boxes; they are not a
+   new label, so Print must not add them again. Only what you type or choose counts as new. */
+let addedSig=null;
+const sigOf=it=>JSON.stringify([it.lay||'addr',it.text||'',it.cap||'',it.capOn?1:0,(it.picOn&&it.pic)||'',it.fl||{}]);
+const isNewLabel=()=>sigOf(cur)!==addedSig;
+const hasContent=it=>isTpl(it)?tplHas(it):(lines(it.text).length>0||!!(it.picOn&&it.pic));
 const lines=t=>String(t||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
 const norm=s=>String(s).toLowerCase().replace(/[\s,]/g,'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
-const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 
 let set=Object.assign({fmt:'L7160',start:0,used:{},outline:false,nx:0,ny:0,ret:'',retOn:false,font:'helvetica',align:'left'},lsGet('ap-set')||{});
 if(!set.used||typeof set.used!=='object'||Array.isArray(set.used))set.used={};
@@ -42,8 +53,23 @@ if(set.start>0&&!set.used[set.fmt]){set.used[set.fmt]=Array.from({length:set.sta
 set.start=0;
 let book=lsGet('ap-book')||[];
 let queue=[],editing=-1,lastSize=0;
-const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,rot:0,copies:1,cap:'',capOn:false});
+const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,rot:0,copies:1,cap:'',capOn:false,lay:'addr',fl:{}});
 let cur=blank();
+/* The sheet you are building is kept on this device, so locking the phone or closing the app
+   does not lose it. Saved when a label is added or removed and when the app goes to the background. */
+let sheetWarned=false;
+function saveSheet(){
+  const ok=lsSet('ap-sheet',{t:Date.now(),queue,cur,sig:addedSig});
+  if(!ok&&!sheetWarned&&(queue.length||hasContent(cur))){sheetWarned=true;
+    status('This sheet is too big to save on this device, so print it before you close the app.')}
+}
+function loadSheet(){
+  const s=lsGet('ap-sheet');
+  if(!s||!s.t||Date.now()-s.t>7*864e5)return 0;
+  if(Array.isArray(s.queue))queue=s.queue;
+  if(s.cur&&typeof s.cur==='object'){cur=Object.assign(blank(),s.cur);addedSig=s.sig||null}
+  return queue.reduce((n,q)=>n+(q.copies||1),0);
+}
 
 /* ---------- storage: this device, synced to your account ---------- */
 const newUid=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -68,16 +94,25 @@ Sync.init({
     if(b){sortBook();lsSet('ap-book',book);renderBook()}
     if(st){lsSet('ap-set',set);syncForm();renderSheet()}
   },
-  clearLocal(){book=[];queue=[];editing=-1;set.ret='';set.retOn=false;cur=blank();lsSet('ap-book',book);lsSet('ap-set',set);syncForm();renderBook();renderSheet();$('gate').hidden=true;whereNote()},
+  clearLocal(){book=[];queue=[];editing=-1;set.ret='';set.retOn=false;cur=blank();addedSig=null;lsSet('ap-sheet',{t:Date.now(),queue:[],cur});lsSet('ap-book',book);lsSet('ap-set',set);syncForm();renderBook();renderSheet();$('gate').hidden=true;whereNote()},
   lock(msg){showGate('signin',msg)}
 });
 
 /* ---------- measuring and layout (shared by preview and PDF) ---------- */
 let M=null;
 function mw(str,size,font,st){if(!M)M=new window.jspdf.jsPDF({unit:'mm'});M.setFont(font,st);M.setFontSize(size);return M.getTextWidth(str);}
-function wrap(t,lim,size,font,st){const out=[];let l='';for(const w of t.split(/\s+/)){const n=l?l+' '+w:w;if(l&&mw(n,size,font,st)>lim){out.push(l);l=w}else l=n}if(l)out.push(l);return out;}
+function wrap(t,lim,size,font,st){const out=[];let l='';
+ for(let w of String(t).split(/\s+/)){
+  while(mw(w,size,font,st)>lim&&w.length>1){            // one word too long for the line: break it
+   let c=1;while(c<w.length&&mw(w.slice(0,c+1),size,font,st)<=lim)c++;
+   if(l){out.push(l);l=''}out.push(w.slice(0,c));w=w.slice(c)}
+  const n=l?l+' '+w:w;if(l&&mw(n,size,font,st)>lim){out.push(l);l=w}else l=n}
+ if(l)out.push(l);return out;}
+/* the layouts use these same helpers, so there is only one copy to keep right */
+if(typeof LAYSET==='function')LAYSET({PT,lines,mw,wrap});
 function fit(L,r,it,W,cap=48){const ind=it.align==='left'?0.05*W:0,aw=r.x1-r.x0-ind;if(aw<=1||r.h<=1)return 0;let s=Math.min(cap,r.h/(L.length*1.2*PT));for(const l of L){const w=mw(l,10,it.font,PC.test(l)?'bold':'normal');if(w>0)s=Math.min(s,10*aw/w)}return s;}
 function layout0(it,W,H){
+  if(isTpl(it))return tplLayout(it,W,H);
  const ops=[],m=Math.min(W,H),p=Math.max(1.5,Math.min(4,0.06*m)),IW=W-2*p,IH=H-2*p,g=Math.max(1,0.03*m);
  let rh=0,rw=0;
  const rt=it.retOn?lines(it.ret).join(', '):'';
@@ -90,7 +125,7 @@ function layout0(it,W,H){
   // picture with its own centred caption underneath: picture shrinks for extra lines, then text shrinks if the picture would drop below a third of the label height
   const ar=it.pw/it.ph,bx={x:p,w:IW,h:rh?IH-rh-g:IH},minH=Math.min(H/3,bx.h);
   const paras=lines(it.cap),f=it.font;
-  const base=Math.max(7,Math.min(36,0.16*H/(1.2*PT)));
+  let base=Math.max(7,Math.min(36,0.16*H/(1.2*PT)));
   const sizeFor=ts=>{let size=base*ts,L=[],lh=0,capH=0;
    for(;;){
     L=paras.flatMap(t=>wrap(t,bx.w,size,f,'normal'));lh=size*1.2*PT;capH=L.length*lh;
@@ -99,6 +134,7 @@ function layout0(it,W,H){
     if(size<=3)break;size=Math.max(3,size*0.95);
    }
    return{size,L,lh,capH,shrunk:size<base*ts-1e-6};};
+   {const s1=sizeFor(1);if(s1.shrunk)base=s1.size}   // 100% means the biggest text that fits, so Smaller works at once
   // the text may grow past 100% until it no longer fits the print area
   let tMax=1;for(let s=1.1;s<=6;s=Math.round((s+0.1)*10)/10){if(!sizeFor(s).shrunk)tMax=s;else break}
   const {size,L,lh,capH}=sizeFor(Math.min(it.tScale,tMax));
@@ -137,10 +173,17 @@ function layout0(it,W,H){
 function layout(it,W,H){
  const rot=it.rot===90||it.rot===270?it.rot:0;
  if(!rot)return layout0(it,W,H);
- const r=layout0(it,H,W);
+ // turned label with a picture: picture on top, the address underneath, both upright once the label is turned
+ const stack=!isTpl(it)&&it.picOn&&it.pic&&it.pw&&lines(it.text).length&&!(it.side==='centre'&&it.capOn&&lines(it.cap).length);
+ const r=layout0(stack?Object.assign({},it,{side:'centre',capOn:true,cap:it.text,text:''}):it,H,W);
+ const mp=(x,y)=>rot===90?[W-y,x]:[y,H-x];
  const ops=r.ops.map(o=>{
-  if(o.k==='i')return rot===90?{k:'i',src:o.src,x:W-o.y-o.h,y:o.x,w:o.h,h:o.w,r:90}:{k:'i',src:o.src,x:o.y,y:H-o.x-o.w,w:o.h,h:o.w,r:270};
-  return Object.assign({},o,rot===90?{x:W-o.y,y:o.x}:{x:o.y,y:H-o.x},{r:rot});});
+  const tr=((o.r||0)+rot)%360;
+  if(o.k==='i')return rot===90?Object.assign({},o,{x:W-o.y-o.h,y:o.x,w:o.h,h:o.w,r:tr}):Object.assign({},o,{x:o.y,y:H-o.x-o.w,w:o.h,h:o.w,r:tr});
+  if(o.k==='r')return rot===90?Object.assign({},o,{x:W-o.y-o.h,y:o.x,w:o.h,h:o.w}):Object.assign({},o,{x:o.y,y:H-o.x-o.w,w:o.h,h:o.w});
+  if(o.k==='tri')return Object.assign({},o,{pts:o.pts.map(q=>mp(q[0],q[1]))});
+  if(o.k==='l'){const a1=mp(o.x1,o.y1),a2=mp(o.x2,o.y2);return Object.assign({},o,{x1:a1[0],y1:a1[1],x2:a2[0],y2:a2[1]})}
+  const q=mp(o.x,o.y);return Object.assign({},o,{x:q[0],y:q[1],r:tr});});
  return Object.assign({},r,{ops});
 }
 
@@ -148,10 +191,15 @@ function layout(it,W,H){
 const CF={helvetica:'Helvetica, Arial, sans-serif',times:'"Times New Roman", Times, serif',courier:'"Courier New", Courier, monospace'};
 const imgs={};
 function img(src){if(!imgs[src]){const i=new Image();i.onload=()=>{render();if(!$('pvw').hidden)preview()};i.src=src;imgs[src]=i}return imgs[src];}
-function drawOps(c,ops,k,ox,oy){for(const o of ops){if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth){
-  if(o.r){c.save();c.translate((ox+o.x+o.w/2)*k,(oy+o.y+o.h/2)*k);c.rotate(o.r*Math.PI/180);c.drawImage(i,-o.h/2*k,-o.w/2*k,o.h*k,o.w*k);c.restore()}
+function drawOps(c,ops,k,ox,oy){for(const o of ops){
+ if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth){
+  if(o.r){c.save();c.translate((ox+o.x+o.w/2)*k,(oy+o.y+o.h/2)*k);c.rotate(o.r*Math.PI/180);
+   if(o.r%180===90)c.drawImage(i,-o.h/2*k,-o.w/2*k,o.h*k,o.w*k);else c.drawImage(i,-o.w/2*k,-o.h/2*k,o.w*k,o.h*k);c.restore()}
   else c.drawImage(i,(ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}}
- else{c.fillStyle='#111';c.textAlign=o.a;c.textBaseline='alphabetic';c.font=(o.st==='italic'?'italic ':'')+(o.st==='bold'?'700 ':'')+(o.z*PT*k)+'px '+CF[o.f];
+ else if(o.k==='r'){c.save();c.setLineDash(o.dash?[2*k,1.5*k]:[]);if(o.fill){c.fillStyle=o.c;c.fillRect((ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}else{c.strokeStyle=o.c;c.lineWidth=(o.lw||0.4)*k;c.strokeRect((ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}c.restore()}
+ else if(o.k==='tri'){c.fillStyle=o.c;c.beginPath();o.pts.forEach((q,n)=>n?c.lineTo((ox+q[0])*k,(oy+q[1])*k):c.moveTo((ox+q[0])*k,(oy+q[1])*k));c.closePath();c.fill()}
+ else if(o.k==='l'){c.save();c.setLineDash(o.dash?[2*k,1.5*k]:[]);c.strokeStyle=o.c;c.lineWidth=(o.lw||0.3)*k;c.beginPath();c.moveTo((ox+o.x1)*k,(oy+o.y1)*k);c.lineTo((ox+o.x2)*k,(oy+o.y2)*k);c.stroke();c.restore()}
+ else{c.fillStyle=o.c||'#111';c.textAlign=o.a;c.textBaseline='alphabetic';c.font=(o.st==='italic'?'italic ':'')+(o.st==='bold'?'700 ':'')+(o.z*PT*k)+'px '+CF[o.f];
   if(o.r){c.save();c.translate((ox+o.x)*k,(oy+o.y)*k);c.rotate(o.r*Math.PI/180);c.fillText(o.s,0,0);c.restore()}else c.fillText(o.s,(ox+o.x)*k,(oy+o.y)*k)}}}
 function render(){
  const G=geo(fmtOf(set.fmt)),cv=$('cv'),box=cv.parentElement,cw=box.clientWidth||300,mh=Math.max(160,window.innerHeight*(document.documentElement.dataset.device==='desktop'?0.62:0.38));
@@ -181,7 +229,7 @@ function seg(id,get,setv){const el=$(id);el.onclick=e=>{const b=e.target.closest
 function paintSeg(id,v){for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));}
 function syncForm(){
  $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;$('capOn').checked=!!cur.capOn;$('cap').value=cur.cap||'';
- paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);
+ paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);layUI();
  $('fmt').value=set.fmt;$('nx').value=set.nx;$('ny').value=set.ny;$('outline').checked=set.outline;
 }
 for(const t of document.querySelectorAll('.tabs button'))t.onclick=()=>{for(const b of document.querySelectorAll('.tabs button')){const on=b===t;b.setAttribute('aria-selected',String(on));$('t-'+b.dataset.t).hidden=!on}};
@@ -190,11 +238,12 @@ $('addr').oninput=e=>{const grew=e.target.value.length>cur.text.length;cur.text=
  render()};
 /* New label: empty box, cursor at the start, ready to type */
 $('newLabel').onclick=()=>{
-  editing=-1;cur.text='';cur.cap='';$('cap').value='';cur.tScale=1;cur.copies=1;$('addr').value='';
+  editing=-1;addedSig=null;cur.text='';cur.cap='';$('cap').value='';cur.tScale=1;cur.copies=1;$('addr').value='';layClear();layUI();
   document.querySelector('.tabs [data-t=addr]').click();
   render();renderSheet();
-  const box=$('addr');box.focus();box.setSelectionRange(0,0);box.scrollIntoView({block:'center',behavior:'smooth'});
-  status('Ready for a new label. Type the name and address.');
+  const on=isTpl(cur),box=on?$('layForm').querySelector('input,textarea'):$('addr');
+  if(box){box.focus();try{box.setSelectionRange(0,0)}catch(e){}box.scrollIntoView({block:'center',behavior:'smooth'})}
+  status(on?'Ready for a new '+LAYS[cur.lay].n.toLowerCase()+'. Change the Layout box above if you want a different one.':'Ready for a new label. Type the name and address.');
 };
 $('ret').oninput=e=>{cur.ret=e.target.value;render()};
 $('retOn').onchange=e=>{cur.retOn=e.target.checked;render()};
@@ -229,6 +278,44 @@ $('ny').onchange=e=>{set.ny=parseFloat(e.target.value)||0;saveSet()};
 $('outline').onchange=e=>{set.outline=e.target.checked;saveSet()};
 $('fmt').innerHTML=FMTS.map(f=>'<option value="'+f.id+'">'+esc(f.n)+'</option>').join('');
 
+/* ---------- layouts (gift tag, name label, warning ...) ---------- */
+if(!LAYORD.length)$('lay').parentElement.hidden=true;   // no layouts available: hide the picker
+$('lay').innerHTML='<option value="addr">Address label (normal)</option>'+LAYORD.map(k=>'<option value="'+k+'">'+esc(LAYS[k].n)+'</option>').join('');
+const noText=()=>isTpl(cur)?'Fill in the label first.':'Type an address first.';
+function layClear(){const s=LAYS[cur.lay];if(!s)return;cur.fl=cur.fl||{};for(const f of s.f){if(!f.keep)cur.fl[f.k]='';else if(cur.fl[f.k]===undefined&&f.def!==undefined)cur.fl[f.k]=f.def}}
+function layUI(){
+ const on=isTpl(cur),s=on?LAYS[cur.lay]:null,box=$('layForm');
+ $('lay').value=cur.lay||'addr';$('addrBox').hidden=on;box.hidden=!on;
+ if(!on){box.innerHTML='';return}
+ cur.fl=cur.fl||{};
+ const val=f=>cur.fl[f.k]!==undefined?cur.fl[f.k]:(f.def||'');
+ let h='<div class="layf">';
+ if(s.note)h+='<p class="note">'+esc(s.note)+'</p>';
+ h+='<p class="note">'+(s.pic?'You can add a picture on the Picture tab.':'This layout has no picture.')+' Use Turn label 90° under the preview if you want it sideways.</p>';
+ for(const f of s.f){
+  h+='<label class="f">'+esc(f.l)+(f.area?'<textarea data-k="'+f.k+'" autocomplete="off" placeholder="'+esc(f.ph||'')+'">'+esc(val(f))+'</textarea>':'<input type="text" data-k="'+f.k+'" autocomplete="off" '+(f.list?'list="lay-ph" ':'')+'placeholder="'+esc(f.ph||'')+'" value="'+esc(val(f))+'">')+'</label>';
+  if(f.today)h+='<div class="row"><button class="btn" type="button" data-today="'+f.k+'">Put in today\'s date</button></div>';
+  if(f.book)h+='<label class="f">Or pick from your address book<select data-book="'+f.k+'"><option value="">Choose…</option>'+book.map((b,i)=>'<option value="'+i+'">'+esc(lines(b.t)[0]||'')+(lines(b.t)[1]?' · '+esc(lines(b.t)[1]):'')+'</option>').join('')+'</select></label>';
+  if(f.ret)h+='<div class="row"><button class="btn" type="button" data-ret="'+f.k+'">Use my saved return address</button></div>';
+ }
+ if(s.colour)h+='<label class="f">Colour<select data-col="1">'+LAYCOLS.map(c=>'<option value="'+c[0]+'"'+((cur.fl.col||s.col)===c[0]?' selected':'')+'>'+c[1]+'</option>').join('')+'</select></label>';
+ h+='<datalist id="lay-ph">'+LAYPH.map(p=>'<option value="'+esc(p)+'"></option>').join('')+'</datalist></div>';
+ box.innerHTML=h;
+}
+$('lay').onchange=e=>{cur.lay=e.target.value;
+ if(isTpl(cur)){cur.fl=cur.fl||{};for(const f of LAYS[cur.lay].f){if(cur.fl[f.k]===undefined&&f.def!==undefined)cur.fl[f.k]=f.def;
+   if(f.ret&&!cur.fl[f.k]){const r=lines(set.ret||cur.ret).join('\n');if(r)cur.fl[f.k]=r}}
+  status(LAYS[cur.lay].n+': fill in the boxes. The preview updates as you type.')}
+ else status('Back to a normal address label.');
+ layUI();render()};
+$('layForm').addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.k){cur.fl[t.dataset.k]=t.value;render()}});
+$('layForm').addEventListener('change',e=>{const t=e.target;
+ if(t.dataset.col){cur.fl.col=t.value;render()}
+ else if(t.dataset.book!==undefined&&t.value!==''){const b=book[+t.value];if(b){cur.fl[t.dataset.book]=b.t;layUI();render()}}});
+$('layForm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.today){cur.fl[b.dataset.today]=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});layUI();render()}
+ else if(b.dataset.ret){cur.fl[b.dataset.ret]=lines(set.ret||cur.ret).join('\n');layUI();render()}});
+
 /* ---------- dialog ---------- */
 function ask(msg,btns){return new Promise(res=>{$('dlgMsg').textContent=msg;$('dlgBtns').innerHTML=btns.map((b,i)=>'<button class="btn'+(i===0?' pri':'')+'" data-i="'+i+'">'+esc(b)+'</button>').join('');$('dlg').hidden=false;
  $('dlgBtns').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('dlg').hidden=true;res(btns[+b.dataset.i])}})}
@@ -243,10 +330,16 @@ function renderBook(){
 }
 $('q').oninput=renderBook;
 $('book').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
- if(b.classList.contains('pick')){cur.text=book[i].t;$('addr').value=cur.text;render();status('Address loaded.');window.scrollTo({top:0,behavior:'smooth'})}
+ if(b.classList.contains('pick')){const t=book[i].t;
+  if(isTpl(cur)){const s=LAYS[cur.lay],f=s.f.find(x=>x.book)||s.f.find(x=>x.name);
+   if(!f){status('The '+s.n+' layout has no box for an address. Set Layout to "Address label (normal)" first.');return}
+   cur.fl=cur.fl||{};cur.fl[f.k]=f.name?lines(t)[0]||'':t;layUI();render();
+   status((f.name?'Name':'Address')+' put into "'+f.l+'".');window.scrollTo({top:0,behavior:'smooth'});return}
+  cur.text=t;$('addr').value=cur.text;render();status('Address loaded.');window.scrollTo({top:0,behavior:'smooth'})}
  else if(b.classList.contains('sure')){book.splice(i,1);saveBook();renderBook();status('Deleted.')}
  else{b.classList.add('sure');b.textContent='Sure?';setTimeout(()=>{if(b.isConnected){b.classList.remove('sure');b.textContent='Delete'}},3000)}};
-$('saveAddr').onclick=async()=>{const t=lines(cur.text).join('\n');if(!t){status('Type an address first.');return}
+$('saveAddr').onclick=async()=>{const t=lines(cur.text).join('\n');
+ if(!t){status(isTpl(cur)?'Set Layout to "Address label (normal)" to save an address, or use "Add several contacts" below.':'Type an address first.');return}
  if(book.some(b=>norm(b.t)===norm(t))){status('That address is already in your address book.');return}
  const name=norm(lines(t)[0]),pc=pcOf(t);const j=book.findIndex(b=>norm(lines(b.t)[0])===name&&pc&&pcOf(b.t)===pc);
  if(j>=0){const a=await ask(lines(t)[0]+' at this postcode is already saved with a different address. What would you like to do?',['Replace it','Keep both','Cancel']);if(a==='Cancel')return;if(a==='Replace it')book.splice(j,1)}
@@ -255,6 +348,7 @@ $('saveAddr').onclick=async()=>{const t=lines(cur.text).join('\n');if(!t){status
 /* ---------- sheet and queue ---------- */
 const clone=o=>JSON.parse(JSON.stringify(o));
 function renderSheet(){
+ saveSheet();
  const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows;$('gridWrap').hidden=!!f.page;
  const n=queue.length?queue.reduce((a,q)=>a+q.copies,0):1;
  const used=new Set(set.used[f.id]||[]),PL=plan(false),planned=new Set(PL.pages[0].map(x=>x.slot)),freeN=per-used.size;
@@ -262,7 +356,7 @@ function renderSheet(){
  $('grid').innerHTML=Array.from({length:per},(_,i)=>{const u=used.has(i),pl=!u&&planned.has(i)&&PL.fresh===false;
   return '<button data-i="'+i+'" style="aspect-ratio:'+(G.w/G.h).toFixed(3)+'" class="'+(u?'used':pl?'use':'')+'" aria-pressed="'+u+'" aria-label="Label '+(i+1)+': '+(u?'used. Tap to mark free':'free. Tap to mark used')+'">'+(u?'&#10005;':(i+1))+'</button>'}).join('');
  $('sheetInfo').textContent=freeN>0?freeN+' of '+per+' labels free on this sheet.':'No labels free. The next print starts on a fresh sheet.';
- $('queue').innerHTML=queue.length?queue.map((q,i)=>{const L=lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(q.side==='centre'&&q.picOn&&q.pic&&q.capOn&&lines(q.cap).length?lines(q.cap)[0]:L[0]&&!(q.side==='centre'&&q.picOn&&q.pic)?L[0]:(q.picOn&&q.pic?'Picture only':'(blank)'))+'</b><small>'+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
+ $('queue').innerHTML=queue.length?queue.map((q,i)=>{const tp=isTpl(q),L=tp?tplLines(q):lines(q.text);return '<li><button class="pick'+(i===editing?' ed':'')+'" data-i="'+i+'"><b>'+esc(tp?(L[0]||'(blank)'):q.side==='centre'&&q.picOn&&q.pic&&q.capOn&&lines(q.cap).length?lines(q.cap)[0]:L[0]&&!(q.side==='centre'&&q.picOn&&q.pic)?L[0]:(q.picOn&&q.pic?'Picture only':'(blank)'))+'</b><small>'+(tp?esc(LAYS[q.lay].n)+(L.length>1?' · ':''):'')+esc(L.slice(1).join(', '))+(q.picOn&&q.pic?' · picture':'')+(q.retOn?' · return address':'')+'</small></button><span class="qty"><button data-m="-1" data-i="'+i+'" aria-label="Fewer copies">−</button><span>'+q.copies+'</span><button data-m="1" data-i="'+i+'" aria-label="More copies">+</button></span><button class="del" data-i="'+i+'">Remove</button></li>'}).join('')
   :'<li class="note">Nothing added yet. Print prints the label in the preview. Use Add to sheet to print several different labels together.</li>';
  render();
 }
@@ -274,17 +368,17 @@ $('newSheet').onclick=()=>{saveUsed(new Set());status('New sheet: every label is
 $('queue').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
  if(b.dataset.m){queue[i].copies=Math.max(1,Math.min(99,queue[i].copies+(+b.dataset.m)));if(i===editing)cur.copies=queue[i].copies;renderSheet();return}
  if(b.classList.contains('del')){queue.splice(i,1);if(editing===i){editing=-1}else if(editing>i)editing--;renderSheet();return}
- editing=i;cur=clone(queue[i]);syncForm();renderSheet();status('Editing this label. Change it, then tap Update label.');window.scrollTo({top:0,behavior:'smooth'})};
+ editing=i;addedSig=null;cur=clone(queue[i]);syncForm();renderSheet();status('Editing this label. Change it, then tap Update label.');window.scrollTo({top:0,behavior:'smooth'})};
 $('clearQ').onclick=async()=>{if(!queue.length)return;if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
 function addCurrent(){
- if(!hasContent(cur)){status('Type an address first.');return false}
+ if(!hasContent(cur)){status(noText());return false}
  if(editing>=0){queue[editing]=clone(cur);editing=-1;status('Label updated.')}else{queue.push(clone(cur));status('Added. Type the next address, or tap Print.')}
- cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;renderSheet();return true}
+ cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;layClear();layUI();addedSig=sigOf(cur);renderSheet();return true}
 $('add').onclick=addCurrent;
 $('lastQ').onclick=()=>{if(!queue.length){status('No added labels to remove.');return}queue.pop();if(editing>=queue.length)editing=-1;renderSheet();status('Last label removed.')};
 /* Print: with just one label so far, offer to add another first so the next one goes on the next label */
 async function printFlow(){
- const curHas=hasContent(cur),labels=queue.length+(curHas&&editing<0?1:0);
+ const curHas=hasContent(cur)&&isNewLabel(),labels=queue.length+(curHas&&editing<0?1:0);
  if(labels===1&&editing<0){
   const a=await ask('Print this label now, or add another label first? Added labels print one after another, in the next free positions on the sheet.',['Print now','Add another label','Cancel']);
   if(a==='Cancel')return;
@@ -309,7 +403,7 @@ function plan(test){
 }
 function preview(){
  const P=plan(false),{G}=P;
- if(!P.items.some(hasContent)){status('Type an address first.');return}
+ if(!P.items.some(hasContent)){status(noText());return}
  const pg=$('pages');pg.innerHTML='';
  const cssW=Math.min(document.documentElement.dataset.device==='desktop'?560:680,window.innerWidth-28),k=cssW/G.pw,dpr=window.devicePixelRatio||1;
  P.pages.forEach((page,n)=>{
@@ -330,10 +424,27 @@ $('pvP').onclick=()=>{$('pvw').hidden=true;printFlow()};
 
 /* turns a picture's pixels a quarter turn for the PDF (the preview turns it on the canvas) */
 const rotMem={};
-function rotSrc(src,r){const key=r+'|'+src;return rotMem[key]||(rotMem[key]=new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{const c=document.createElement('canvas');c.width=i.naturalHeight;c.height=i.naturalWidth;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(r*Math.PI/180);x.drawImage(i,-i.naturalWidth/2,-i.naturalHeight/2);ok(c.toDataURL('image/png'))};i.src=src}))}
+function rotSrc(src,r){const key=r+'|'+src;
+ const ks=Object.keys(rotMem);if(ks.length>12&&!rotMem[key])delete rotMem[ks[0]];
+ return rotMem[key]||(rotMem[key]=new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{const c=document.createElement('canvas');const q=r%180===90;c.width=q?i.naturalHeight:i.naturalWidth;c.height=q?i.naturalWidth:i.naturalHeight;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(r*Math.PI/180);x.drawImage(i,-i.naturalWidth/2,-i.naturalHeight/2);ok(c.toDataURL('image/png'))};i.src=src}))}
+/* draws one op (text, picture, box, line, triangle) into the PDF */
+const hexRgb=h=>{const n=parseInt(String(h||'#111111').slice(1),16);return[n>>16&255,n>>8&255,n&255]};
+async function pdfOp(doc,op,p){
+ if(op.k==='i'){const s=op.r?await rotSrc(op.src,op.r):op.src;doc.addImage(s,/^data:image\/png/.test(s)?'PNG':'JPEG',p.x+op.x,p.y+op.y,op.w,op.h);return}
+ if(op.k==='r'){const c=hexRgb(op.c);if(op.dash)doc.setLineDashPattern([2,1.5],0);
+  if(op.fill){doc.setFillColor(...c);doc.rect(p.x+op.x,p.y+op.y,op.w,op.h,'F')}else{doc.setDrawColor(...c);doc.setLineWidth(op.lw||0.4);doc.rect(p.x+op.x,p.y+op.y,op.w,op.h,'S')}
+  doc.setLineDashPattern([],0);return}
+ if(op.k==='tri'){doc.setFillColor(...hexRgb(op.c));const q=op.pts;doc.triangle(p.x+q[0][0],p.y+q[0][1],p.x+q[1][0],p.y+q[1][1],p.x+q[2][0],p.y+q[2][1],'F');return}
+ if(op.k==='l'){if(op.dash)doc.setLineDashPattern([2,1.5],0);doc.setDrawColor(...hexRgb(op.c));doc.setLineWidth(op.lw||0.3);doc.line(p.x+op.x1,p.y+op.y1,p.x+op.x2,p.y+op.y2);doc.setLineDashPattern([],0);return}
+ doc.setFont(op.f,op.st);doc.setFontSize(op.z);doc.setTextColor(...hexRgb(op.c||'#000000'));
+ if(op.r){ // turned text: line it up from its left end ourselves, so every viewer agrees
+  const w=doc.getTextWidth(op.s),sh=op.a==='center'?w/2:op.a==='right'?w:0,rad=op.r*Math.PI/180;
+  doc.text(op.s,p.x+op.x-sh*Math.cos(rad),p.y+op.y-sh*Math.sin(rad),{angle:(360-op.r)%360})}
+ else doc.text(op.s,p.x+op.x,p.y+op.y,{align:op.a});
+}
 async function makePdf(test){
  const P=plan(test),{f,G,per}=P,o=G.pw>G.ph?'l':'p';
- if(!test&&!P.items.some(hasContent)){status('Type an address first.');return}
+ if(!test&&!P.items.some(hasContent)){status(noText());return}
  status('Making the PDF…');
  const doc=new window.jspdf.jsPDF({unit:'mm',format:[G.pw,G.ph],orientation:o});
  if(test){doc.setDrawColor(120);doc.setLineWidth(0.2);for(let s=0;s<per;s++){const p=P.pos(s);doc.rect(p.x,p.y,G.w,G.h)}}
@@ -343,8 +454,7 @@ async function makePdf(test){
    const p=P.pos(slot);
    if(set.outline){doc.setDrawColor(170);doc.setLineWidth(0.1);doc.rect(p.x,p.y,G.w,G.h)}
    for(const op of layout(it,G.w,G.h).ops){
-    if(op.k==='i'){const s=op.r?await rotSrc(op.src,op.r):op.src;doc.addImage(s,/^data:image\/png/.test(s)?'PNG':'JPEG',p.x+op.x,p.y+op.y,op.w,op.h)}
-    else{doc.setFont(op.f,op.st);doc.setFontSize(op.z);doc.setTextColor(0);doc.text(op.s,p.x+op.x,p.y+op.y,op.r?{align:op.a,angle:op.r===90?270:90}:{align:op.a})}}
+    await pdfOp(doc,op,p)}
   }
  }
  const name=test?'Label test page.pdf':'Address labels.pdf',blob=doc.output('blob');
@@ -366,10 +476,21 @@ async function makePdf(test){
   setTimeout(()=>URL.revokeObjectURL(url),60000);done();status('PDF saved. Open it and print.');
  }
 }
+/* Escape closes whatever is open, topmost first (Cancel, if the box offers it) */
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(!$('dlg').hidden){const bs=[...$('dlgBtns').querySelectorAll('button')];
+    (bs.find(b=>/^cancel$/i.test(b.textContent.trim()))||bs[bs.length-1]||{click(){}}).click();e.preventDefault();return}
+  for(const [panel,shut] of [['pw','pwX'],['imp','impX'],['adm','admX'],['lib','libX'],['pvw','pvX'],['err','errX']])
+    if(!$(panel).hidden){$(shut).click();e.preventDefault();return}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSheet()});
+window.addEventListener('pagehide',saveSheet);
 $('pdf').onclick=printFlow;
 $('test').onclick=()=>makePdf(true);
 
-syncForm();renderBook();renderSheet();whereNote();
+{const n=loadSheet();syncForm();renderBook();renderSheet();whereNote();
+ if(n)status('Your sheet from last time is still here: '+n+' label'+(n===1?'':'s')+'. Tap Remove all labels to start again.');}
 /* -- the rest is in the part below -- */
 
 /* ---------- optional free account, only for syncing between devices ---------- */
@@ -434,6 +555,37 @@ $('impGo').onclick=()=>{
   status(n?'Imported '+n+' address'+(n===1?'':'es')+'.':'Nothing new to import.');
 };
 
+
+/* ---------- add several contacts, one after another ---------- */
+const ADM=['admName','admL1','admL2','admTown','admCounty','admPc','admCountry'];
+let admAdded=[];
+function admInfo(t){$('admInfo').textContent=t}
+function admList(){$('admDone').innerHTML=admAdded.slice(-8).map(x=>'<li>'+esc(x.name)+'</li>').join('');$('admUndo').disabled=!admAdded.length}
+function admClear(){ADM.forEach(id=>$(id).value='');$('admName').focus()}
+$('admBtn').onclick=()=>{admAdded=[];admClear();admInfo('');admList();$('adm').hidden=false;document.body.style.overflow='hidden';setTimeout(()=>$('admName').focus(),50)};
+$('admX').onclick=()=>{$('adm').hidden=true;document.body.style.overflow='';if(admAdded.length)status('Added '+admAdded.length+' contact'+(admAdded.length===1?'':'s')+' to your address book.')};
+$('admPc').addEventListener('blur',()=>{$('admPc').value=$('admPc').value.trim().toUpperCase().replace(/^([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})$/,'$1 $2')});
+$('admForm').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||!e.target.matches('input'))return;
+  const i=ADM.indexOf(e.target.id);if(i<0)return;
+  e.preventDefault();
+  if(i<ADM.length-1)$(ADM[i+1]).focus();else $('admForm').requestSubmit();
+});
+$('admForm').onsubmit=async e=>{
+  e.preventDefault();
+  $('admPc').value=$('admPc').value.trim().toUpperCase().replace(/^([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})$/,'$1 $2');
+  const v=ADM.map(id=>$(id).value.trim());
+  if(!v[0]){admInfo('Type a name first.');$('admName').focus();return}
+  if(!v[1]){admInfo('Type the first line of the address.');$('admL1').focus();return}
+  const t=lines(v.join('\n')).join('\n'),name=lines(t)[0];
+  if(book.some(b=>norm(b.t)===norm(t))){admInfo(name+' is already in your address book, so nothing was added.');return}
+  const pc=pcOf(t),j=book.findIndex(b=>norm(lines(b.t)[0])===norm(name)&&pc&&pcOf(b.t)===pc);
+  if(j>=0){const a=await ask(name+' at this postcode is already saved with a different address. What would you like to do?',['Replace it','Keep both','Cancel']);if(a==='Cancel')return;if(a==='Replace it')book.splice(j,1)}
+  const uid=newUid();book.push({uid,t});sortBook();saveBook();renderBook();
+  admAdded.push({uid,name});admList();admClear();
+  admInfo('Saved '+name+'. '+admAdded.length+' added so far. Next contact:');
+};
+$('admUndo').onclick=()=>{const x=admAdded.pop();if(!x)return;const i=book.findIndex(b=>b.uid===x.uid);if(i>=0){book.splice(i,1);saveBook();renderBook()}admList();admInfo('Removed '+x.name+'.')};
 
 /* ---------- try it with sample addresses first ---------- */
 function isDemo(b){return !!(b&&typeof b.uid==='string'&&b.uid.indexOf('demo-')===0)}

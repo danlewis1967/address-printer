@@ -124,6 +124,16 @@ html[data-device=desktop] .pvh{max-width:1180px}
 [hidden]{display:none!important}
 .lockbox{background:light-dark(#e7f6ec,#12301d);border:1px solid light-dark(#9fd8b1,#2f6b43);border-radius:12px;padding:12px 14px;margin:0;font-size:15px}
 .lockbox a{color:var(--blue);font-weight:700}
+.admbody{max-width:720px;margin:0 auto;display:grid;gap:12px}
+.admgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.admgrid .wide{grid-column:1/-1}
+@media (max-width:520px){.admgrid{gap:8px 10px}.admgrid label.f{font-size:14px}.admgrid input{padding:9px 10px}.admbody p.note{font-size:13px}}
+.admbar{width:100%;position:sticky;bottom:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;background:var(--bg);max-width:720px;margin:0 auto}
+.admbar .btn{min-height:52px;font-size:17px;flex:1 1 140px}.admbar .pri{flex:2 1 200px}
+#admPc{text-transform:uppercase}
+#admDone{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+#admDone li{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:14px}
+.layf{display:grid;gap:12px}.layf select,.layf input[type=text]{font:inherit;font-size:16px}
 .libbody{max-width:720px;margin:0 auto;display:grid;gap:12px}
 .libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .libgrid button{aspect-ratio:1;border:2px solid var(--line);background:#fff;border-radius:10px;padding:4px;min-height:0}
@@ -151,9 +161,14 @@ html[data-device=desktop] .pvh{max-width:1180px}
 
 <section class="tab" id="t-addr">
   <div class="row"><button class="btn pri" id="newLabel" type="button">New label</button></div>
+  <label class="f">Layout<select id="lay"></select></label>
+  <div id="layForm" hidden></div>
+  <div id="addrBox">
   <label class="f">Type the name and address here<textarea id="addr" autocomplete="off" autocapitalize="words" placeholder="Click here and type the new address…"></textarea></label>
   <div class="row"><button class="btn" id="saveAddr">Save to address book</button></div>
+  </div>
   <h2>Address book</h2>
+  <div class="row"><button class="btn pri" id="admBtn" type="button">Add several contacts…</button></div>
   <input type="search" id="q" placeholder="Search names, towns, postcodes" aria-label="Search address book">
   <ul class="list" id="book"></ul>
   <div class="row"><button class="btn" id="expBtn">Export address book</button><button class="btn" id="impBtn">Import addresses</button></div>
@@ -190,7 +205,7 @@ html[data-device=desktop] .pvh{max-width:1180px}
   <div id="gridWrap"><p class="note">Your label sheet. Tap a label that has already been used to grey it out (tap again to bring it back). Printing fills the free labels in order and skips the used ones. Labels you print are marked as used for next time.</p><div class="grid" id="grid"></div><p class="note" id="sheetInfo"></p><div class="row"><button class="btn" id="skipLbl" type="button">Skip next label</button><button class="btn" id="newSheet" type="button">New sheet (all free)</button></div></div>
   <h2>Added labels</h2>
   <ul class="list" id="queue"></ul>
-  <div class="row"><button class="btn" id="lastQ">Remove last label</button><button class="btn" id="clearQ">Clear all</button></div>
+  <div class="row"><button class="btn" id="lastQ">Remove last label</button><button class="btn" id="clearQ">Remove all labels</button></div>
   <h2>Fine-tuning</h2>
   <div class="two"><label class="f">Move right (mm)<input type="number" id="nx" step="0.5" inputmode="decimal"></label><label class="f">Move down (mm)<input type="number" id="ny" step="0.5" inputmode="decimal"></label></div>
   <label class="chk"><input type="checkbox" id="outline"> Print label outline</label>
@@ -254,6 +269,23 @@ html[data-device=desktop] .pvh{max-width:1180px}
   <div class="row"><button class="btn pri" id="aNow">Sync now</button><button class="btn" id="aClose">Close</button></div>
   <div class="row"><button class="btn" id="aOut">Sign out</button><button class="btn" id="aDel">Delete online account</button></div>
 </div></div>
+<div class="pvw" id="adm" hidden><div class="pvh"><b>Add several contacts</b><button class="btn" id="admX" type="button">Done</button></div>
+ <form class="admbody" id="admForm" autocomplete="off" novalidate>
+  <p class="note">Fill in one contact, then tap <b>Save and add next</b>. Nothing is printed. Press Enter to jump to the next box.</p>
+  <div class="admgrid">
+   <label class="f wide">Name<input type="text" id="admName" autocapitalize="words" enterkeyhint="next" placeholder="Mrs A Smith"></label>
+   <label class="f wide">Address line 1<input type="text" id="admL1" autocapitalize="words" enterkeyhint="next" placeholder="12 High Street"></label>
+   <label class="f wide"><span>Address line 2 <span class="mut">(if needed)</span></span><input type="text" id="admL2" autocapitalize="words" enterkeyhint="next"></label>
+   <label class="f">Town or city<input type="text" id="admTown" autocapitalize="words" enterkeyhint="next"></label>
+   <label class="f"><span>County <span class="mut">(if needed)</span></span><input type="text" id="admCounty" autocapitalize="words" enterkeyhint="next"></label>
+   <label class="f">Postcode<input type="text" id="admPc" autocapitalize="characters" enterkeyhint="next" spellcheck="false"></label>
+   <label class="f"><span>Country <span class="mut">(only if not UK)</span></span><input type="text" id="admCountry" autocapitalize="words" enterkeyhint="done"></label>
+  </div>
+  <p class="note" id="admInfo" role="status" aria-live="polite"></p>
+  <ul id="admDone" aria-label="Contacts added this time"></ul>
+  <div class="admbar"><button class="btn pri" id="admSave" type="submit">Save and add next</button><button class="btn" id="admUndo" type="button">Undo last</button></div>
+ </form>
+</div>
 <div class="dlg" id="imp" hidden><div class="box">
   <b>Import addresses</b>
   <p class="note">Paste addresses with a blank line between each one, or choose a text file. Addresses already in your book are skipped.</p>
@@ -265,6 +297,7 @@ html[data-device=desktop] .pvh{max-width:1180px}
 <script src="version.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="sync.js"></script>
+<script src="layouts.js"></script>
 <script src="app.js"></script>
 <script>
 /* Moved note: shows only on the old github.io address, never on the new one. */
