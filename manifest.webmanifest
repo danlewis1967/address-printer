@@ -1,7 +1,7 @@
 {
-  "name": "Address Printer",
-  "short_name": "Addresses",
-  "description": "Print UK addresses on Avery labels, envelopes or a whole page.",
+  "name": "Label Printer",
+  "short_name": "Labels",
+  "description": "Print addresses, text and pictures on Avery labels, envelopes or a whole page.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

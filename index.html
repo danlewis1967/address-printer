@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Address Printer</title>
+<title>Label Printer</title>
 <meta name="theme-color" content="#d4261d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -124,14 +124,20 @@ html[data-device=desktop] .pvh{max-width:1180px}
 [hidden]{display:none!important}
 .lockbox{background:light-dark(#e7f6ec,#12301d);border:1px solid light-dark(#9fd8b1,#2f6b43);border-radius:12px;padding:12px 14px;margin:0;font-size:15px}
 .lockbox a{color:var(--blue);font-weight:700}
+.libbody{max-width:720px;margin:0 auto;display:grid;gap:12px}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.libgrid button{aspect-ratio:1;border:2px solid var(--line);background:#fff;border-radius:10px;padding:4px;min-height:0}
+.libgrid button[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
+.libgrid img{width:100%;height:100%;object-fit:contain;display:block}
 </style>
 </head>
 <body>
-<header><h1>Address <span>Printer</span> <small class="ver" id="ver"></small></h1><button class="acct" id="acctBtn" type="button">Account</button></header>
+<header><h1>Label <span>Printer</span> <small class="ver" id="ver"></small></h1><button class="acct" id="acctBtn" type="button">Account</button></header>
 <main>
 <section class="pv" aria-label="Label preview">
   <div class="paper"><canvas id="cv" width="300" height="180"></canvas></div>
   <p id="status" class="mut" role="status">Type an address below.</p>
+  <div class="row"><button class="btn" id="rotB" type="button">Turn label 90°</button><span class="mut" id="rotInfo"></span></div>
 </section>
 
 <div class="demo" id="demo" hidden></div>
@@ -167,6 +173,7 @@ html[data-device=desktop] .pvh{max-width:1180px}
 
 <section class="tab" id="t-pic" hidden>
   <label class="chk"><input type="checkbox" id="picOn"> Show a picture</label>
+  <div class="row"><button class="btn pri" id="libBtn" type="button">Picture library (free)…</button></div>
   <label class="btn" style="display:inline-flex;align-items:center;justify-content:center;width:max-content">Choose picture…<input type="file" id="picFile" accept="image/*" hidden></label>
   <div class="row"><span class="mut">Side</span><span class="seg" id="side"><button data-v="left">Left</button><button data-v="centre">Centre</button><button data-v="right">Right</button></span></div>
   <div id="capBox" hidden>
@@ -194,6 +201,19 @@ html[data-device=desktop] .pvh{max-width:1180px}
 
 <div class="bar"><div><button class="btn" id="prev">Preview</button><button class="btn" id="add">Add to sheet</button><button class="btn pri" id="pdf">Print</button></div></div>
 <div class="pvw" id="pvw" hidden><div class="pvh"><b id="pvT">Preview</b><button class="btn" id="pvX">Close</button><button class="btn pri" id="pvP">Print</button></div><div id="pages"></div></div>
+<div class="pvw" id="lib" hidden><div class="pvh"><b>Picture library</b><button class="btn" id="libX" type="button">Close</button></div>
+ <div class="libbody">
+  <label class="f">Collection<select id="libCol"></select></label>
+  <label class="f">Pack<select id="libPack"></select></label>
+  <div class="libgrid" id="libGrid"></div>
+  <p class="note" id="libSel">Tap a picture to choose it.</p>
+  <div class="row"><button class="btn pri" id="libUse" type="button" disabled>Use on my label</button><button class="btn" id="libDl" type="button" disabled>Download this picture</button></div>
+  <h2>Download</h2>
+  <div class="row"><button class="btn" id="libZipP" type="button">Download this pack (ZIP)</button><button class="btn" id="libZipC" type="button">Download whole collection (ZIP)</button></div>
+  <h2>Use with no internet</h2>
+  <div class="row"><button class="btn" id="libOffP" type="button">Save this pack on this device</button><button class="btn" id="libOffC" type="button">Save whole collection on this device</button><button class="btn" id="libOffX" type="button">Remove saved pictures</button></div>
+  <p class="note" id="libInfo"></p>
+ </div></div>
 <div class="dlg" id="dlg" hidden><div class="box"><p id="dlgMsg"></p><div class="row" id="dlgBtns"></div></div></div>
 <div id="err" hidden><span id="errMsg">Something went wrong.</span><button class="btn" id="errCopy">Copy details</button><button class="btn" id="errX">Close</button></div>
 
@@ -215,7 +235,7 @@ html[data-device=desktop] .pvh{max-width:1180px}
   <section class="store" aria-labelledby="storeT">
     <h3 id="storeT">What is stored online, and who can read it</h3>
     <p><b>Without an account, nothing leaves this device.</b> Your addresses stay on this phone or computer only.</p>
-    <p>With an account, this is kept in Address Printer's online store so your devices can sync:</p>
+    <p>With an account, this is kept in Label Printer's online store so your devices can sync:</p>
     <ul>
       <li><b>Your email address</b>, so you can sign in on your other devices. It is never used for anything else, and you will not get emails.</li>
       <li><b>Your password, scrambled.</b> It can't be turned back into your real password.</li>
@@ -253,7 +273,7 @@ html[data-device=desktop] .pvh{max-width:1180px}
   var d=document.createElement('div');
   d.setAttribute('role','status');
   d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#1c1633;color:#fff;padding:12px 16px;font:15px/1.4 system-ui,sans-serif;text-align:center';
-  d.innerHTML='We\u2019ve moved! The new home of Address Printer is <a href="https://print.dansailab.org" style="color:#ffd84d;font-weight:700">print.dansailab.org</a>. This old address still works, but your saved entries stay on this one, so keep using it until you have copied them across.';
+  d.innerHTML='We\u2019ve moved! The new home of Label Printer is <a href="https://print.dansailab.org" style="color:#ffd84d;font-weight:700">print.dansailab.org</a>. This old address still works, but your saved entries stay on this one, so keep using it until you have copied them across.';
   document.body.appendChild(d);
 })();
 </script>

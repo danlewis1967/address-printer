@@ -42,7 +42,7 @@ if(set.start>0&&!set.used[set.fmt]){set.used[set.fmt]=Array.from({length:set.sta
 set.start=0;
 let book=lsGet('ap-book')||[];
 let queue=[],editing=-1,lastSize=0;
-const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,copies:1,cap:'',capOn:false});
+const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,rot:0,copies:1,cap:'',capOn:false});
 let cur=blank();
 
 /* ---------- storage: this device, synced to your account ---------- */
@@ -76,8 +76,8 @@ Sync.init({
 let M=null;
 function mw(str,size,font,st){if(!M)M=new window.jspdf.jsPDF({unit:'mm'});M.setFont(font,st);M.setFontSize(size);return M.getTextWidth(str);}
 function wrap(t,lim,size,font,st){const out=[];let l='';for(const w of t.split(/\s+/)){const n=l?l+' '+w:w;if(l&&mw(n,size,font,st)>lim){out.push(l);l=w}else l=n}if(l)out.push(l);return out;}
-function fit(L,r,it,W){const ind=it.align==='left'?0.05*W:0,aw=r.x1-r.x0-ind;if(aw<=1||r.h<=1)return 0;let s=Math.min(48,r.h/(L.length*1.2*PT));for(const l of L){const w=mw(l,10,it.font,PC.test(l)?'bold':'normal');if(w>0)s=Math.min(s,10*aw/w)}return s;}
-function layout(it,W,H){
+function fit(L,r,it,W,cap=48){const ind=it.align==='left'?0.05*W:0,aw=r.x1-r.x0-ind;if(aw<=1||r.h<=1)return 0;let s=Math.min(cap,r.h/(L.length*1.2*PT));for(const l of L){const w=mw(l,10,it.font,PC.test(l)?'bold':'normal');if(w>0)s=Math.min(s,10*aw/w)}return s;}
+function layout0(it,W,H){
  const ops=[],m=Math.min(W,H),p=Math.max(1.5,Math.min(4,0.06*m)),IW=W-2*p,IH=H-2*p,g=Math.max(1,0.03*m);
  let rh=0,rw=0;
  const rt=it.retOn?lines(it.ret).join(', '):'';
@@ -85,62 +85,86 @@ function layout(it,W,H){
   if(!rs){rs=5;rl=wrap(rt,lim,5,it.font,'italic')}
   const lh=rs*1.15*PT;rh=rl.length*lh;rw=Math.max(...rl.map(l=>mw(l,rs,it.font,'italic')));
   rl.forEach((l,i)=>ops.push({k:'t',s:l,x:p+IW,y:p+IH-(rl.length-1-i)*lh-0.22*rs*PT,z:rs,f:it.font,st:'italic',a:'right'}));}
- let pw=0;
+ let pw=0,sPMax=1;
  if(it.picOn&&it.pic&&it.pw&&it.side==='centre'&&it.capOn&&lines(it.cap).length){
   // picture with its own centred caption underneath: picture shrinks for extra lines, then text shrinks if the picture would drop below a third of the label height
   const ar=it.pw/it.ph,bx={x:p,w:IW,h:rh?IH-rh-g:IH},minH=Math.min(H/3,bx.h);
   const paras=lines(it.cap),f=it.font;
-  let size=Math.max(7,Math.min(36,0.16*H/(1.2*PT)))*it.tScale,L=[],lh=0,capH=0;
-  for(;;){
-   L=paras.flatMap(t=>wrap(t,bx.w,size,f,'normal'));lh=size*1.2*PT;capH=L.length*lh;
-   const wide=Math.max(...L.map(l=>mw(l,size,f,'normal')))>bx.w+0.01;
-   if(!wide&&bx.h-capH-g>=minH)break;
-   if(size<=3)break;size=Math.max(3,size*0.95);
-  }
-  const availH=Math.max(1,bx.h-capH-g),w0=Math.min(bx.w,availH*ar),w=w0*it.pScale,h=w/ar,tot=h+g+capH;
+  const base=Math.max(7,Math.min(36,0.16*H/(1.2*PT)));
+  const sizeFor=ts=>{let size=base*ts,L=[],lh=0,capH=0;
+   for(;;){
+    L=paras.flatMap(t=>wrap(t,bx.w,size,f,'normal'));lh=size*1.2*PT;capH=L.length*lh;
+    const wide=Math.max(...L.map(l=>mw(l,size,f,'normal')))>bx.w+0.01;
+    if(!wide&&bx.h-capH-g>=minH)break;
+    if(size<=3)break;size=Math.max(3,size*0.95);
+   }
+   return{size,L,lh,capH,shrunk:size<base*ts-1e-6};};
+  // the text may grow past 100% until it no longer fits the print area
+  let tMax=1;for(let s=1.1;s<=6;s=Math.round((s+0.1)*10)/10){if(!sizeFor(s).shrunk)tMax=s;else break}
+  const {size,L,lh,capH}=sizeFor(Math.min(it.tScale,tMax));
+  const availH=Math.max(1,bx.h-capH-g),w0=Math.min(bx.w,availH*ar),h0=w0/ar,pMax=Math.max(1,Math.min(bx.w/w0,availH/h0)),w=w0*Math.min(it.pScale,pMax),h=w/ar,tot=h+g+capH;
   const top=it.v==='top'?p:it.v==='bottom'?p+bx.h-tot:p+(bx.h-tot)/2;
   ops.push({k:'i',src:it.pic,x:bx.x+(bx.w-w)/2,y:top,w,h});
   L.forEach((l,i)=>ops.push({k:'t',s:l,x:bx.x+bx.w/2,y:top+h+g+i*lh+0.88*size*PT,z:size,f,st:'normal',a:'center'}));
-  return{ops,size,hidden:lines(it.text).length>0};
+  return{ops,size,tMax,pMax,hidden:lines(it.text).length>0};
  }
  if(it.picOn&&it.pic&&it.pw&&it.side==='centre'){
   const ar=it.pw/it.ph,fit=(bw,bh)=>{const w=Math.min(bw,bh*ar);return{w,h:w/ar}};
   // above the return address across the full width, or full height beside it: whichever gives the bigger picture
   const boxes=[{x:p,w:IW,h:rh?IH-rh-g:IH}];if(rh)boxes.push({x:p,w:IW-rw-g,h:IH});
   let best=null;for(const bx of boxes){if(bx.w<=0||bx.h<=0)continue;const s=fit(bx.w,bx.h);if(!best||s.w>best.s.w)best={bx,s}}
-  if(best){const w=best.s.w*it.pScale,h=best.s.h*it.pScale,b=best.bx;
-   ops.push({k:'i',src:it.pic,x:b.x+(b.w-w)/2,y:it.v==='top'?p:it.v==='bottom'?p+b.h-h:p+(b.h-h)/2,w,h});}
-  return{ops,size:0,hidden:lines(it.text).length>0};
+  let pMax=1;
+  if(best){const b=best.bx;pMax=Math.max(1,Math.min(IW/best.s.w,IH/best.s.h));const ps=Math.min(it.pScale,pMax),w=best.s.w*ps,h=best.s.h*ps,bh=Math.max(b.h,h);
+   ops.push({k:'i',src:it.pic,x:Math.max(p,Math.min(p+IW-w,b.x+(b.w-w)/2)),y:it.v==='top'?p:it.v==='bottom'?p+bh-h:p+(bh-h)/2,w,h});}
+  return{ops,size:0,tMax:1,pMax,hidden:lines(it.text).length>0};
  }
- if(it.picOn&&it.pic&&it.pw){const ar=it.pw/it.ph,maxH=(it.side==='right'&&rh)?IH-rh-g:IH;let w=Math.min(0.4*IW,maxH*ar),h=w/ar;w*=it.pScale;h*=it.pScale;pw=w;
-  ops.push({k:'i',src:it.pic,x:it.side==='left'?p:p+IW-w,y:it.v==='top'?p:it.v==='bottom'?p+maxH-h:p+(maxH-h)/2,w,h});}
- const L=lines(it.text);if(!L.length)return{ops,size:0};
+ if(it.picOn&&it.pic&&it.pw){const ar=it.pw/it.ph,maxH=(it.side==='right'&&rh)?IH-rh-g:IH;let w=Math.min(0.4*IW,maxH*ar),h=w/ar;sPMax=Math.max(1,Math.min(IW/w,IH/h));const ps=Math.min(it.pScale,sPMax);w*=ps;h*=ps;pw=w;const mh=Math.max(maxH,h);
+  ops.push({k:'i',src:it.pic,x:it.side==='left'?p:p+IW-w,y:it.v==='top'?p:it.v==='bottom'?p+mh-h:p+(mh-h)/2,w,h});}
+ const L=lines(it.text);if(!L.length)return{ops,size:0,tMax:1,pMax:sPMax};
  let x0=p,x1=p+IW;if(pw){if(it.side==='left')x0+=pw+g;else x1-=pw+g}
  const regs=[{x0,x1,y:p,h:rh?IH-rh-g:IH}];if(rh)regs.push({x0,x1:Math.min(x1,p+IW-rw-g),y:p,h:IH});
  let best=null;for(const r of regs){const s=fit(L,r,it,W);if(!best||s>best.s)best=Object.assign({s},r)}
- const size=Math.max(3,best.s*it.tScale),lh=size*1.2*PT,top=best.y+Math.max(0,(best.h-L.length*lh)/2),a=it.align==='centre'?'center':it.align;
- const x=a==='left'?best.x0+0.05*W:a==='center'?(best.x0+best.x1)/2:best.x1;
+ const sFull=fit(L,{x0:p,x1:p+IW,y:p,h:IH},it,W,300),tMax=best.s>0?Math.min(8,Math.max(1,sFull/best.s)):1;
+ const size=Math.max(3,best.s*Math.min(it.tScale,tMax)),lh=size*1.2*PT,a=it.align==='centre'?'center':it.align;
+ const wmax=Math.max(...L.map(l=>mw(l,size,it.font,PC.test(l)?'bold':'normal'))),th=L.length*lh;
+ const top=Math.max(p,Math.min(best.y+Math.max(0,(best.h-th)/2),p+IH-th));
+ let x=a==='left'?best.x0+0.05*W:a==='center'?(best.x0+best.x1)/2:best.x1;
+ if(a==='left')x=Math.max(p,Math.min(x,p+IW-wmax));else if(a==='center')x=Math.max(p+wmax/2,Math.min(x,p+IW-wmax/2));else x=Math.min(p+IW,Math.max(x,p+wmax));
  L.forEach((l,i)=>ops.push({k:'t',s:l,x,y:top+i*lh+0.88*size*PT,z:size,f:it.font,st:PC.test(l)?'bold':'normal',a}));
- return{ops,size};
+ return{ops,size,tMax,pMax:sPMax};
+}
+/* turn the whole label (picture and words) a quarter turn: 90 = clockwise, 270 = anticlockwise. Laid out as a sideways label, then turned. */
+function layout(it,W,H){
+ const rot=it.rot===90||it.rot===270?it.rot:0;
+ if(!rot)return layout0(it,W,H);
+ const r=layout0(it,H,W);
+ const ops=r.ops.map(o=>{
+  if(o.k==='i')return rot===90?{k:'i',src:o.src,x:W-o.y-o.h,y:o.x,w:o.h,h:o.w,r:90}:{k:'i',src:o.src,x:o.y,y:H-o.x-o.w,w:o.h,h:o.w,r:270};
+  return Object.assign({},o,rot===90?{x:W-o.y,y:o.x}:{x:o.y,y:H-o.x},{r:rot});});
+ return Object.assign({},r,{ops});
 }
 
 /* ---------- preview ---------- */
 const CF={helvetica:'Helvetica, Arial, sans-serif',times:'"Times New Roman", Times, serif',courier:'"Courier New", Courier, monospace'};
 const imgs={};
 function img(src){if(!imgs[src]){const i=new Image();i.onload=()=>{render();if(!$('pvw').hidden)preview()};i.src=src;imgs[src]=i}return imgs[src];}
-function drawOps(c,ops,k,ox,oy){for(const o of ops){if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth)c.drawImage(i,(ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}
- else{c.fillStyle='#111';c.textAlign=o.a;c.textBaseline='alphabetic';c.font=(o.st==='italic'?'italic ':'')+(o.st==='bold'?'700 ':'')+(o.z*PT*k)+'px '+CF[o.f];c.fillText(o.s,(ox+o.x)*k,(oy+o.y)*k)}}}
+function drawOps(c,ops,k,ox,oy){for(const o of ops){if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth){
+  if(o.r){c.save();c.translate((ox+o.x+o.w/2)*k,(oy+o.y+o.h/2)*k);c.rotate(o.r*Math.PI/180);c.drawImage(i,-o.h/2*k,-o.w/2*k,o.h*k,o.w*k);c.restore()}
+  else c.drawImage(i,(ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}}
+ else{c.fillStyle='#111';c.textAlign=o.a;c.textBaseline='alphabetic';c.font=(o.st==='italic'?'italic ':'')+(o.st==='bold'?'700 ':'')+(o.z*PT*k)+'px '+CF[o.f];
+  if(o.r){c.save();c.translate((ox+o.x)*k,(oy+o.y)*k);c.rotate(o.r*Math.PI/180);c.fillText(o.s,0,0);c.restore()}else c.fillText(o.s,(ox+o.x)*k,(oy+o.y)*k)}}}
 function render(){
  const G=geo(fmtOf(set.fmt)),cv=$('cv'),box=cv.parentElement,cw=box.clientWidth||300,mh=Math.max(160,window.innerHeight*(document.documentElement.dataset.device==='desktop'?0.62:0.38));
  const k=Math.min(cw/G.w,mh/G.h),dpr=window.devicePixelRatio||1;
  cv.style.width=G.w*k+'px';cv.style.height=G.h*k+'px';cv.width=Math.round(G.w*k*dpr);cv.height=Math.round(G.h*k*dpr);
  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#fff';c.fillRect(0,0,G.w*k,G.h*k);
- const r=layout(cur,G.w,G.h);lastSize=r.size;
+ const r=layout(cur,G.w,G.h);lastSize=r.size;LT=r.tMax||1;LP=r.pMax||1;
  drawOps(c,r.ops,k,0,0);
  if(!r.ops.length){c.fillStyle='#9aa3b5';c.textAlign='center';c.font=Math.max(11,Math.min(16,G.h*k/8))+'px Atkinson Hyperlegible, sans-serif';c.fillText('Your label appears here',G.w*k/2,G.h*k/2)}
- $('tInfo').textContent=r.hidden?'Address hidden while the picture is centred':r.size?r.size.toFixed(1)+' pt'+(cur.tScale>=1?' (biggest that fits)':''):'';
- $('pInfo').textContent=cur.pic?Math.round(cur.pScale*100)+'% of the biggest size':'No picture chosen';
+ $('tInfo').textContent=r.hidden?'Address hidden while the picture is centred':r.size?r.size.toFixed(1)+' pt'+(cur.tScale>=LT-0.001?' (biggest that fits the print area)':''):'';
+ $('pInfo').textContent=cur.pic?Math.round(Math.min(cur.pScale,LP)*100)+'%'+(cur.pScale>=LP-0.001?' (biggest that fits the print area)':''):'No picture chosen';
  const qn=queue.reduce((a,q)=>a+q.copies,0);$('qn').textContent=qn?'('+qn+')':'';
+ $('rotInfo').textContent=cur.rot===90?'Turned clockwise':cur.rot===270?'Turned anticlockwise':'Not turned';
  $('add').textContent=editing>=0?'Update label':'Add to sheet';
  const capAvail=cur.side==='centre'&&!!cur.pic&&cur.picOn,capEff=capAvail&&!!cur.capOn;
  $('capBox').hidden=!capAvail;$('capF').hidden=!capEff;$('capNote').hidden=!capEff;
@@ -185,11 +209,13 @@ seg('side',()=>cur.side,v=>{const was=cur.side;cur.side=v;const txt=lines(cur.te
  }else if(was==='centre'&&txt)status('The address is back on the label.');
 });
 seg('vpos',()=>cur.v,v=>cur.v=v);
-const step=(v,d,lo)=>Math.round(Math.min(1,Math.max(lo,v+d))*10)/10;
-$('tS').onclick=()=>{cur.tScale=step(cur.tScale,-0.1,0.3);render()};
-$('tB').onclick=()=>{if(cur.tScale>=1)status('That is already the biggest size that fits.');cur.tScale=step(cur.tScale,0.1,0.3);render()};
-$('pS').onclick=()=>{cur.pScale=step(cur.pScale,-0.1,0.1);render()};
-$('pB').onclick=()=>{cur.pScale=step(cur.pScale,0.1,0.1);render()};
+let LT=1,LP=1;
+const up=(v,mx)=>v<1?Math.min(1,Math.round((v+0.1)*10)/10):Math.min(mx,Math.round(v*1.15*100)/100),down=(v,lo)=>v>1?Math.max(1,Math.round(v/1.15*100)/100):Math.max(lo,Math.round((v-0.1)*10)/10);
+$('tS').onclick=()=>{cur.tScale=down(Math.min(cur.tScale,LT),0.3);render()};
+$('tB').onclick=()=>{if(cur.tScale>=LT-0.001)status('That is already the biggest the print area allows.');cur.tScale=up(Math.min(cur.tScale,LT),LT);render()};
+$('pS').onclick=()=>{cur.pScale=down(Math.min(cur.pScale,LP),0.1);render()};
+$('pB').onclick=()=>{if(cur.pScale>=LP-0.001)status('That is already the biggest the print area allows.');cur.pScale=up(Math.min(cur.pScale,LP),LP);render()};
+$('rotB').onclick=()=>{cur.rot=cur.rot===0||!cur.rot?90:cur.rot===90?270:0;render();status(cur.rot?'Label turned a quarter turn. Tap again to turn the other way, then back to normal.':'Label back to normal.')};
 $('capOn').onchange=e=>{cur.capOn=e.target.checked;render();if(cur.capOn){status('Type the text for under the picture.');$('cap').focus()}};
 $('cap').oninput=e=>{cur.cap=e.target.value;render()};
 $('picOn').onchange=e=>{cur.picOn=e.target.checked;if(cur.picOn&&!cur.pic)status('Now tap Choose picture.');render()};
@@ -302,22 +328,25 @@ $('prev').onclick=preview;
 $('pvX').onclick=()=>{$('pvw').hidden=true};
 $('pvP').onclick=()=>{$('pvw').hidden=true;printFlow()};
 
+/* turns a picture's pixels a quarter turn for the PDF (the preview turns it on the canvas) */
+const rotMem={};
+function rotSrc(src,r){const key=r+'|'+src;return rotMem[key]||(rotMem[key]=new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{const c=document.createElement('canvas');c.width=i.naturalHeight;c.height=i.naturalWidth;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(r*Math.PI/180);x.drawImage(i,-i.naturalWidth/2,-i.naturalHeight/2);ok(c.toDataURL('image/png'))};i.src=src}))}
 async function makePdf(test){
  const P=plan(test),{f,G,per}=P,o=G.pw>G.ph?'l':'p';
  if(!test&&!P.items.some(hasContent)){status('Type an address first.');return}
  status('Making the PDF…');
  const doc=new window.jspdf.jsPDF({unit:'mm',format:[G.pw,G.ph],orientation:o});
  if(test){doc.setDrawColor(120);doc.setLineWidth(0.2);for(let s=0;s<per;s++){const p=P.pos(s);doc.rect(p.x,p.y,G.w,G.h)}}
- P.pages.forEach((page,n)=>{
+ for(const [n,page] of P.pages.entries()){
   if(n>0)doc.addPage([G.pw,G.ph],o);
   for(const {slot,it} of page){
    const p=P.pos(slot);
    if(set.outline){doc.setDrawColor(170);doc.setLineWidth(0.1);doc.rect(p.x,p.y,G.w,G.h)}
    for(const op of layout(it,G.w,G.h).ops){
-    if(op.k==='i')doc.addImage(op.src,'JPEG',p.x+op.x,p.y+op.y,op.w,op.h);
-    else{doc.setFont(op.f,op.st);doc.setFontSize(op.z);doc.setTextColor(0);doc.text(op.s,p.x+op.x,p.y+op.y,{align:op.a})}}
+    if(op.k==='i'){const s=op.r?await rotSrc(op.src,op.r):op.src;doc.addImage(s,/^data:image\/png/.test(s)?'PNG':'JPEG',p.x+op.x,p.y+op.y,op.w,op.h)}
+    else{doc.setFont(op.f,op.st);doc.setFontSize(op.z);doc.setTextColor(0);doc.text(op.s,p.x+op.x,p.y+op.y,op.r?{align:op.a,angle:op.r===90?270:90}:{align:op.a})}}
   }
- });
+ }
  const name=test?'Label test page.pdf':'Address labels.pdf',blob=doc.output('blob');
  const done=()=>{if(!test&&!f.page){const last=P.pages[P.pages.length-1].map(x=>x.slot);set.used[f.id]=[...new Set((P.pages.length===1?P.baseUsed:[]).concat(last))].sort((a,b)=>a-b);saveSet();renderSheet()}};
  const file=new File([blob],name,{type:'application/pdf'});
@@ -347,7 +376,7 @@ syncForm();renderBook();renderSheet();whereNote();
 let gMode='signup';
 function showGate(mode,msg){
   gMode=mode;const up=mode==='signup';
-  $('gTitle').textContent=up?'Sync between your devices':'Sign in to Address Printer';
+  $('gTitle').textContent=up?'Sync between your devices':'Sign in to Label Printer';
   $('gIntro').textContent=up?'Make a free account and your address book stays the same on all your devices. You do not need one to print. You need a signal for this, once.':'Sign in with the email and password you chose. You need a signal for this, once.';
   $('gPass2Wrap').hidden=!up;$('gAgreeWrap').hidden=!up;$('gAgree').checked=false;
   $('gPass').autocomplete=up?'new-password':'current-password';
@@ -414,7 +443,7 @@ function demoPaint(){
   box.hidden=!(has||offer);if(box.hidden)return;
   box.innerHTML=has
    ?'<b>You are looking at sample addresses</b><p>The ones marked “Sample” are made up. Have a go: tap one, look at the preview, add it to the Sheet and print a test page. When you have seen enough, erase them and add your own. Anything you add yourself is kept.</p><div class="row"><button class="btn" id="demoErase" type="button">Erase the sample addresses</button></div>'
-   :'<b>New here? Try it with sample addresses first</b><p>Load five made-up addresses and see how the labels are laid out, using the preview and a test print, before you put any of your own details in. It is the quickest way to find out if Address Printer suits you before you add it to your Home Screen. One tap erases the samples again, and nothing is sent anywhere.</p><div class="row"><button class="btn" id="demoTry" type="button">Try with sample addresses</button><button class="btn" id="demoNo" type="button">No thanks</button></div>';
+   :'<b>New here? Try it with sample addresses first</b><p>Load five made-up addresses and see how the labels are laid out, using the preview and a test print, before you put any of your own details in. It is the quickest way to find out if Label Printer suits you before you add it to your Home Screen. One tap erases the samples again, and nothing is sent anywhere.</p><div class="row"><button class="btn" id="demoTry" type="button">Try with sample addresses</button><button class="btn" id="demoNo" type="button">No thanks</button></div>';
 }
 function eraseDemo(quiet){
   if(!book.some(isDemo))return;
@@ -430,6 +459,58 @@ document.addEventListener('click',e=>{
   S.forEach((t,i)=>book.push({uid:'demo-'+i,t}));sortBook();lsSet('ap-book',book);renderBook();
   status('Sample addresses loaded. Tap one to see its label.');
 });
+
+/* ---------- picture library: free pictures, online or saved on the device ---------- */
+const LIB=(location.hostname==='localhost'&&new URLSearchParams(location.search).get('lib'))||new URL('library/',location.href).href;
+const LC='label-lib-v1';let LI=null,libPick=null;
+async function libIndex(){
+  if(LI)return LI;
+  try{const r=await fetch(LIB+'index.json',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);
+    try{(await caches.open(LC)).put(LIB+'index.json',r.clone())}catch(e){}LI=await r.json()}
+  catch(e){const h=await (await caches.open(LC)).match(LIB+'index.json');if(!h)throw e;LI=await h.json()}
+  return LI;}
+async function libBlob(path){
+  try{const h=await (await caches.open(LC)).match(LIB+path);if(h)return await h.blob()}catch(e){}
+  const r=await fetch(LIB+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.blob();}
+function saveBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
+const colNow=()=>LI.collections.find(c=>c.id===$('libCol').value)||LI.collections[0];
+const packNow=()=>colNow().packs.find(p=>p.id===$('libPack').value)||colNow().packs[0];
+function libInfo(m){$('libInfo').textContent=m}
+function libSaved(){const s=lsGet('ap-liboff')||[];return s.length?'Saved on this device: '+s.map(id=>{for(const c of LI.collections)for(const p of c.packs)if(c.id+'/'+p.id===id)return p.title;return id}).join(', ')+'.':'Nothing saved on this device yet.'}
+function libGrid(){
+  const p=packNow(),g=$('libGrid');g.innerHTML='';libPick=null;$('libUse').disabled=$('libDl').disabled=true;$('libSel').textContent='Tap a picture to choose it.';
+  for(const im of p.images){const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',im.id);
+    const t=new Image();t.loading='lazy';t.alt='';t.src=LIB+im.thumb;t.onerror=async()=>{t.onerror=null;try{t.src=URL.createObjectURL(await libBlob(im.thumb))}catch(e){}};b.appendChild(t);
+    b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');libPick=im;$('libUse').disabled=$('libDl').disabled=false;$('libSel').textContent='Chosen: '+im.id};g.appendChild(b)}}
+async function libOpen(){
+  $('lib').hidden=false;libInfo('Loading the library…');
+  try{await libIndex();
+    $('libCol').innerHTML=LI.collections.map(c=>'<option value="'+c.id+'">'+esc(c.title)+'</option>').join('');
+    const fill=()=>{$('libPack').innerHTML=colNow().packs.map(p=>'<option value="'+p.id+'">'+esc(p.title)+' ('+p.count+')</option>').join('');libGrid()};
+    $('libCol').onchange=fill;$('libPack').onchange=libGrid;fill();libInfo(libSaved());}
+  catch(e){libInfo('The library needs internet the first time you open it. Nothing is saved on this device yet.')}}
+$('libBtn').onclick=libOpen;$('libX').onclick=()=>{$('lib').hidden=true};
+$('libUse').onclick=async()=>{if(!libPick)return;
+  try{const bl=await libBlob(libPick.file),u=URL.createObjectURL(bl),i=new Image();
+    await new Promise((ok,no)=>{i.onload=ok;i.onerror=no;i.src=u});
+    const sc=Math.min(1,1000/Math.max(i.naturalWidth,i.naturalHeight)),w=Math.round(i.naturalWidth*sc),h=Math.round(i.naturalHeight*sc),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0,w,h);URL.revokeObjectURL(u);
+    cur.pic=c.toDataURL('image/png');cur.pw=w;cur.ph=h;cur.picOn=true;cur.pScale=1;$('picOn').checked=true;$('lib').hidden=true;render();status('Picture added from the library.')}
+  catch(e){libInfo('That picture could not be loaded. Check your internet, or save the pack on this device first.')}};
+$('libDl').onclick=async()=>{if(!libPick)return;try{saveBlob(await libBlob(libPick.file),libPick.id+'.webp');libInfo('Downloading '+libPick.id+'.webp')}catch(e){libInfo('Could not download. Check your internet.')}};
+async function libZip(path,name){libInfo('Downloading '+name+'… ZIP files need internet.');try{const r=await fetch(LIB+path);if(!r.ok)throw 0;saveBlob(await r.blob(),name);libInfo('Downloaded '+name+'. Open it from your Downloads.')}catch(e){libInfo('Could not download the ZIP. Check your internet.')}}
+$('libZipP').onclick=()=>{const p=packNow();libZip(p.zip,p.zip.split('/').pop())};
+$('libZipC').onclick=()=>{const c=colNow();libZip(c.zip,c.zip.split('/').pop())};
+async function libSave(items){
+  const files=[];for(const [cid,p] of items)for(const im of p.images)files.push(im.file,im.thumb);
+  let done=0,bad=0;const c=await caches.open(LC);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  const q=files.slice();
+  await Promise.all(Array.from({length:6},async()=>{for(let f;(f=q.shift());){try{if(!(await c.match(LIB+f))){const r=await fetch(LIB+f);if(!r.ok)throw 0;await c.put(LIB+f,r)}}catch(e){bad++}libInfo('Saving… '+(++done)+' of '+files.length)}}));
+  if(bad){libInfo('Some pictures could not be saved ('+bad+'). Check your internet and try again.');return}
+  const s=new Set(lsGet('ap-liboff')||[]);for(const [cid,p] of items)s.add(cid+'/'+p.id);lsSet('ap-liboff',[...s]);
+  libInfo('Saved '+items.length+' pack'+(items.length>1?'s':'')+' ('+files.length/2+' pictures). They now work with no internet. '+libSaved());}
+$('libOffP').onclick=()=>libSave([[colNow().id,packNow()]]).catch(()=>libInfo('Could not save. The device may be out of space.'));
+$('libOffC').onclick=()=>libSave(colNow().packs.map(p=>[colNow().id,p])).catch(()=>libInfo('Could not save. The device may be out of space.'));
+$('libOffX').onclick=async()=>{await caches.delete(LC);lsSet('ap-liboff',[]);try{const r=await fetch(LIB+'index.json');if(r.ok)(await caches.open(LC)).put(LIB+'index.json',r)}catch(e){}libInfo('Saved pictures removed. '+libSaved())};
 
 /* ---------- works offline: the service worker keeps a copy of the app ---------- */
 if('serviceWorker' in navigator&&location.protocol!=='file:'){

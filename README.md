@@ -1,4 +1,4 @@
-# Address Printer
+# Label Printer
 
 Print UK addresses on Avery A4 label sheets, envelopes (DL, C5) or a whole page, from an iPhone or any browser. Install it from Safari with Share → Add to Home Screen. Works offline; the address book syncs between your own devices.
 
@@ -12,7 +12,7 @@ To release a new version, change the number in `version.js` **and** `VERSION` in
 
 ## Files
 - `index.html`, `app.js` the app (layout, preview, PDF, address book, import/export).
-- `sync.js` sign-in and sync with the Address Printer sync service.
+- `sync.js` sign-in and sync with the Label Printer sync service.
 - `sw.js` keeps a copy of the app on the device for offline use. Add new files to its list.
 - `lib/jspdf.umd.min.js` makes the PDFs (jsPDF 2.5.1, MIT licence).
 - `server/` the sync service, a Cloudflare Worker deployed separately (not with the app). It keeps addresses in its own D1 database `address-printer`,.
