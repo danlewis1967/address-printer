@@ -1,0 +1,4 @@
+/library/*
+  Cache-Control: public, max-age=3600
+/library/*.webp
+  Cache-Control: public, max-age=31536000, immutable
