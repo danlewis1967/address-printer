@@ -280,7 +280,7 @@ $('fmt').innerHTML=FMTS.map(f=>'<option value="'+f.id+'">'+esc(f.n)+'</option>')
 
 /* ---------- layouts (gift tag, name label, warning ...) ---------- */
 if(!LAYORD.length)$('lay').parentElement.hidden=true;   // no layouts available: hide the picker
-$('lay').innerHTML='<option value="addr">Address label (normal)</option>'+LAYORD.map(k=>'<option value="'+k+'">'+esc(LAYS[k].n)+'</option>').join('');
+$('lay').innerHTML='<option value="addr">Address label (normal)</option>'+LAYORD.map(k=>'<option value="'+k+'">'+esc(LAYS[k].n)+(LAYS[k].pic?'':' (no picture)')+'</option>').join('');
 const noText=()=>isTpl(cur)?'Fill in the label first.':'Type an address first.';
 function layClear(){const s=LAYS[cur.lay];if(!s)return;cur.fl=cur.fl||{};for(const f of s.f){if(!f.keep)cur.fl[f.k]='';else if(cur.fl[f.k]===undefined&&f.def!==undefined)cur.fl[f.k]=f.def}}
 function layUI(){

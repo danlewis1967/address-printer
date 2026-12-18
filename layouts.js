@@ -132,14 +132,15 @@ const TPL={
    const ih=v.pdetail?tx.h*0.62:tx.h;C.size=layLine(C,v.pitem,{x:tx.x,y:tx.y,w:tx.w,h:ih},{st:'bold',a:'left'});
    if(v.pdetail)layLine(C,v.pdetail,{x:tx.x,y:tx.y+ih,w:tx.w,h:tx.h-ih},{a:'left',c:'#555555',max:(C.size||300)*0.6});
    layLine(C,v.price,{x:x+w-pw,y:p,w:pw,h:C.H-2*p},{st:'bold',c:C.col,a:'right'})}},
- sender:{n:'Parcel sender (small FROM label)',pic:0,colour:1,col:'black',need:['sender'],f:[
+ sender:{n:'Parcel sender (small FROM label)',pic:1,colour:1,col:'black',need:['sender'],f:[
   {k:'sender',l:'Sender (your address)',ph:'Your name, house, street, town, postcode',area:1,keep:1,ret:1,book:1}],
-  draw(C){const{v,p,A}=C,m=Math.min(C.W,C.H),lw=Math.max(0.5,0.035*m);
+  draw(C){const{v,p}=C,m=Math.min(C.W,C.H),lw=Math.max(0.5,0.035*m);
    layRect(C,lw/2,lw/2,C.W-lw,C.H-lw,C.col,{lw});
-   const th=Math.min(A.h*0.22,A.w*0.14),z=th/(1.2*PT)*0.8,tw=mw('FROM',z,C.f,'bold')+th*0.8;
-   layRect(C,A.x,A.y,tw,th,C.col,{fill:1});
-   C.ops.push({k:'t',s:'FROM',x:A.x+th*0.4,y:A.y+(th-1.2*z*PT)/2+0.88*z*PT,z,f:C.f,st:'bold',a:'left',c:'#ffffff'});
-   const L=layText(v.sender);C.size=layBlock(C,L,{x:A.x,y:A.y+th+A.g,w:A.w,h:A.h-th-A.g},{a:'left',first:'bold'})}},
+   const T=layPic(C,1,0.26,0.30);   // picture, if any, takes a share first; the rest lays out as before
+   const th=Math.min(T.h*0.22,T.w*0.14),z=th/(1.2*PT)*0.8,tw=mw('FROM',z,C.f,'bold')+th*0.8;
+   layRect(C,T.x,T.y,tw,th,C.col,{fill:1});
+   C.ops.push({k:'t',s:'FROM',x:T.x+th*0.4,y:T.y+(th-1.2*z*PT)/2+0.88*z*PT,z,f:C.f,st:'bold',a:'left',c:'#ffffff'});
+   const L=layText(v.sender);C.size=layBlock(C,L,{x:T.x,y:T.y+th+C.A.g,w:T.w,h:T.h-th-C.A.g},{a:'left',first:'bold'})}},
  sendto:{n:'Parcel sender and recipient (big label)',pic:0,colour:1,col:'black',need:['to'],f:[
   {k:'sender',l:'From (your address)',ph:'Your name, house, street, town, postcode',area:1,keep:1,ret:1},
   {k:'to',l:'To',ph:'Name, house, street, town, postcode',area:1,book:1},
