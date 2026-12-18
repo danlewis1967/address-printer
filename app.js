@@ -229,7 +229,7 @@ function seg(id,get,setv){const el=$(id);el.onclick=e=>{const b=e.target.closest
 function paintSeg(id,v){for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));}
 function syncForm(){
  $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;$('capOn').checked=!!cur.capOn;$('cap').value=cur.cap||'';
- paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);layUI();
+ paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);layUI();$('copies').value=cur.copies||1;
  $('fmt').value=set.fmt;$('nx').value=set.nx;$('ny').value=set.ny;$('outline').checked=set.outline;
 }
 for(const t of document.querySelectorAll('.tabs button'))t.onclick=()=>{for(const b of document.querySelectorAll('.tabs button')){const on=b===t;b.setAttribute('aria-selected',String(on));$('t-'+b.dataset.t).hidden=!on}};
@@ -238,12 +238,18 @@ $('addr').oninput=e=>{const grew=e.target.value.length>cur.text.length;cur.text=
  render()};
 /* New label: empty box, cursor at the start, ready to type */
 $('newLabel').onclick=()=>{
-  editing=-1;addedSig=null;cur.text='';cur.cap='';$('cap').value='';cur.tScale=1;cur.copies=1;$('addr').value='';layClear();layUI();
+  editing=-1;addedSig=null;cur.text='';cur.cap='';$('cap').value='';cur.tScale=1;cur.copies=1;$('copies').value=1;$('addr').value='';layClear();layUI();
   document.querySelector('.tabs [data-t=addr]').click();
   render();renderSheet();
   const on=isTpl(cur),box=on?$('layForm').querySelector('input,textarea'):$('addr');
   if(box){box.focus();try{box.setSelectionRange(0,0)}catch(e){}box.scrollIntoView({block:'center',behavior:'smooth'})}
   status(on?'Ready for a new '+LAYS[cur.lay].n.toLowerCase()+'. Change the Layout box above if you want a different one.':'Ready for a new label. Type the name and address.');
+};
+$('copies').oninput=e=>{const v=Math.max(1,Math.min(99,parseInt(e.target.value)||1));cur.copies=v;if(String(v)!==e.target.value)e.target.value=v};
+$('clearLabel').onclick=()=>{
+ editing=-1;addedSig=null;cur=blank();
+ syncForm();render();renderSheet();
+ status('Label cleared.');
 };
 $('ret').oninput=e=>{cur.ret=e.target.value;render()};
 $('retOn').onchange=e=>{cur.retOn=e.target.checked;render()};
@@ -369,11 +375,21 @@ $('queue').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+
  if(b.dataset.m){queue[i].copies=Math.max(1,Math.min(99,queue[i].copies+(+b.dataset.m)));if(i===editing)cur.copies=queue[i].copies;renderSheet();return}
  if(b.classList.contains('del')){queue.splice(i,1);if(editing===i){editing=-1}else if(editing>i)editing--;renderSheet();return}
  editing=i;addedSig=null;cur=clone(queue[i]);syncForm();renderSheet();status('Editing this label. Change it, then tap Update label.');window.scrollTo({top:0,behavior:'smooth'})};
-$('clearQ').onclick=async()=>{if(!queue.length)return;if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
+$('clearQ').onclick=async()=>{if(!queue.length){status('No added labels to remove.');return}if(await ask('Remove all added labels?',['Remove all','Cancel'])==='Remove all'){queue=[];editing=-1;renderSheet();status('All added labels removed.')}};
+/* Fill sheet: add enough copies of the label you're working on to use up every free label left on the sheet */
+$('fillSheet').onclick=()=>{
+ if(!hasContent(cur)){status(noText());return}
+ const f=fmtOf(set.fmt),G=geo(f),per=G.cols*G.rows,freeN=per-usedSet().size;
+ const already=queue.reduce((a,q,i)=>a+(i===editing?0:q.copies),0),remain=Math.max(0,freeN-already);
+ if(remain<=0){status('This sheet is already full from the labels already added. Try Remove all labels or New sheet first.');return}
+ cur.copies=remain;$('copies').value=remain;
+ addCurrent();
+ status('This label will fill the rest of the sheet: '+remain+' cop'+(remain===1?'y':'ies')+'.');
+};
 function addCurrent(){
  if(!hasContent(cur)){status(noText());return false}
  if(editing>=0){queue[editing]=clone(cur);editing=-1;status('Label updated.')}else{queue.push(clone(cur));status('Added. Type the next address, or tap Print.')}
- cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;layClear();layUI();addedSig=sigOf(cur);renderSheet();return true}
+ cur.text='';cur.cap='';$('cap').value='';$('addr').value='';cur.tScale=1;cur.copies=1;$('copies').value=1;layClear();layUI();addedSig=sigOf(cur);renderSheet();return true}
 $('add').onclick=addCurrent;
 $('lastQ').onclick=()=>{if(!queue.length){status('No added labels to remove.');return}queue.pop();if(editing>=queue.length)editing=-1;renderSheet();status('Last label removed.')};
 /* Print: with just one label so far, offer to add another first so the next one goes on the next label */
@@ -614,7 +630,7 @@ document.addEventListener('click',e=>{
 
 /* ---------- picture library: free pictures, online or saved on the device ---------- */
 const LIB=(location.hostname==='localhost'&&new URLSearchParams(location.search).get('lib'))||new URL('library/',location.href).href;
-const LC='label-lib-v1';let LI=null,libPick=null;
+const LC='label-lib-v1';let LI=null,libPick=null,libCat=null;
 async function libIndex(){
   if(LI)return LI;
   try{const r=await fetch(LIB+'index.json',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);
@@ -625,21 +641,31 @@ async function libBlob(path){
   try{const h=await (await caches.open(LC)).match(LIB+path);if(h)return await h.blob()}catch(e){}
   const r=await fetch(LIB+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.blob();}
 function saveBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-const colNow=()=>LI.collections.find(c=>c.id===$('libCol').value)||LI.collections[0];
-const packNow=()=>colNow().packs.find(p=>p.id===$('libPack').value)||colNow().packs[0];
 function libInfo(m){$('libInfo').textContent=m}
 function libSaved(){const s=lsGet('ap-liboff')||[];return s.length?'Saved on this device: '+s.map(id=>{for(const c of LI.collections)for(const p of c.packs)if(c.id+'/'+p.id===id)return p.title;return id}).join(', ')+'.':'Nothing saved on this device yet.'}
+/* collections currently shown: every one, or just the chosen category */
+function libCols(){return libCat?LI.collections.filter(c=>c.id===libCat):LI.collections}
+/* every [collectionId, pack] pair currently shown, for saving/zipping */
+function libPacksShown(){const out=[];for(const c of libCols())for(const p of c.packs)out.push([c.id,p]);return out}
+function libFilterUI(){
+  const f=$('libFilter');
+  f.innerHTML='<button type="button" class="pill" data-cat="">All ('+LI.collections.reduce((n,c)=>n+c.packs.reduce((m,p)=>m+p.count,0),0)+')</button>'+
+    LI.collections.map(c=>'<button type="button" class="pill" data-cat="'+c.id+'">'+esc(c.title)+' ('+c.packs.reduce((m,p)=>m+p.count,0)+')</button>').join('');
+  for(const b of f.children)b.setAttribute('aria-pressed',(b.dataset.cat||null)===libCat?'true':'false');
+  f.onclick=e=>{const b=e.target.closest('button');if(!b)return;libCat=b.dataset.cat||null;for(const x of f.children)x.setAttribute('aria-pressed',(x.dataset.cat||null)===libCat?'true':'false');libGrid()};
+}
 function libGrid(){
-  const p=packNow(),g=$('libGrid');g.innerHTML='';libPick=null;$('libUse').disabled=$('libDl').disabled=true;$('libSel').textContent='Tap a picture to choose it.';
-  for(const im of p.images){const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',im.id);
-    const t=new Image();t.loading='lazy';t.alt='';t.src=LIB+im.thumb;t.onerror=async()=>{t.onerror=null;try{t.src=URL.createObjectURL(await libBlob(im.thumb))}catch(e){}};b.appendChild(t);
-    b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');libPick=im;$('libUse').disabled=$('libDl').disabled=false;$('libSel').textContent='Chosen: '+im.id};g.appendChild(b)}}
+  const g=$('libGrid');g.innerHTML='';libPick=null;$('libUse').disabled=$('libDl').disabled=true;$('libSel').textContent='Tap a picture to choose it.';
+  $('libZipC').textContent='Download '+(libCat?'this category':'everything')+' (ZIP)';
+  $('libOffC').textContent='Save '+(libCat?'this category':'all pictures')+' on this device';
+  for(const c of libCols())for(const p of c.packs){
+    const h=document.createElement('h3');h.textContent=libCat?p.title:(c.title+' — '+p.title);g.appendChild(h);
+    for(const im of p.images){const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',im.id);
+      const t=new Image();t.loading='lazy';t.alt='';t.src=LIB+im.thumb;t.onerror=async()=>{t.onerror=null;try{t.src=URL.createObjectURL(await libBlob(im.thumb))}catch(e){}};b.appendChild(t);
+      b.onclick=()=>{for(const x of g.children)if(x.tagName==='BUTTON')x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');libPick=im;$('libUse').disabled=$('libDl').disabled=false;$('libSel').textContent='Chosen: '+im.id};g.appendChild(b)}}}
 async function libOpen(){
   $('lib').hidden=false;libInfo('Loading the library…');
-  try{await libIndex();
-    $('libCol').innerHTML=LI.collections.map(c=>'<option value="'+c.id+'">'+esc(c.title)+'</option>').join('');
-    const fill=()=>{$('libPack').innerHTML=colNow().packs.map(p=>'<option value="'+p.id+'">'+esc(p.title)+' ('+p.count+')</option>').join('');libGrid()};
-    $('libCol').onchange=fill;$('libPack').onchange=libGrid;fill();libInfo(libSaved());}
+  try{await libIndex();libCat=null;libFilterUI();libGrid();libInfo(libSaved());}
   catch(e){libInfo('The library needs internet the first time you open it. Nothing is saved on this device yet.')}}
 $('libBtn').onclick=libOpen;$('libX').onclick=()=>{$('lib').hidden=true};
 $('libUse').onclick=async()=>{if(!libPick)return;
@@ -649,9 +675,11 @@ $('libUse').onclick=async()=>{if(!libPick)return;
     cur.pic=c.toDataURL('image/png');cur.pw=w;cur.ph=h;cur.picOn=true;cur.pScale=1;$('picOn').checked=true;$('lib').hidden=true;render();status('Picture added from the library.')}
   catch(e){libInfo('That picture could not be loaded. Check your internet, or save the pack on this device first.')}};
 $('libDl').onclick=async()=>{if(!libPick)return;try{saveBlob(await libBlob(libPick.file),libPick.id+'.webp');libInfo('Downloading '+libPick.id+'.webp')}catch(e){libInfo('Could not download. Check your internet.')}};
-async function libZip(path,name){libInfo('Downloading '+name+'… ZIP files need internet.');try{const r=await fetch(LIB+path);if(!r.ok)throw 0;saveBlob(await r.blob(),name);libInfo('Downloaded '+name+'. Open it from your Downloads.')}catch(e){libInfo('Could not download the ZIP. Check your internet.')}}
-$('libZipP').onclick=()=>{const p=packNow();libZip(p.zip,p.zip.split('/').pop())};
-$('libZipC').onclick=()=>{const c=colNow();libZip(c.zip,c.zip.split('/').pop())};
+async function libZip(path,name){libInfo('Downloading '+name+'… ZIP files need internet.');try{const r=await fetch(LIB+path);if(!r.ok)throw 0;saveBlob(await r.blob(),name);return true}catch(e){libInfo('Could not download the ZIP. Check your internet.');return false}}
+$('libZipC').onclick=async()=>{
+  const cols=libCols();
+  for(const c of cols){if(!(await libZip(c.zip,c.zip.split('/').pop())))return}
+  libInfo((cols.length>1?'Downloaded '+cols.length+' ZIP files. ':'Downloaded. ')+'Open them from your Downloads.');};
 async function libSave(items){
   const files=[];for(const [cid,p] of items)for(const im of p.images)files.push(im.file,im.thumb);
   let done=0,bad=0;const c=await caches.open(LC);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -660,8 +688,7 @@ async function libSave(items){
   if(bad){libInfo('Some pictures could not be saved ('+bad+'). Check your internet and try again.');return}
   const s=new Set(lsGet('ap-liboff')||[]);for(const [cid,p] of items)s.add(cid+'/'+p.id);lsSet('ap-liboff',[...s]);
   libInfo('Saved '+items.length+' pack'+(items.length>1?'s':'')+' ('+files.length/2+' pictures). They now work with no internet. '+libSaved());}
-$('libOffP').onclick=()=>libSave([[colNow().id,packNow()]]).catch(()=>libInfo('Could not save. The device may be out of space.'));
-$('libOffC').onclick=()=>libSave(colNow().packs.map(p=>[colNow().id,p])).catch(()=>libInfo('Could not save. The device may be out of space.'));
+$('libOffC').onclick=()=>libSave(libPacksShown()).catch(()=>libInfo('Could not save. The device may be out of space.'));
 $('libOffX').onclick=async()=>{await caches.delete(LC);lsSet('ap-liboff',[]);try{const r=await fetch(LIB+'index.json');if(r.ok)(await caches.open(LC)).put(LIB+'index.json',r)}catch(e){}libInfo('Saved pictures removed. '+libSaved())};
 
 /* ---------- works offline: the service worker keeps a copy of the app ---------- */
