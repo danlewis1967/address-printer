@@ -38,7 +38,7 @@ const isTpl=it=>!!(it&&it.lay&&it.lay!=='addr'&&LAYS[it.lay]);
    (the picture, your return address, FRAGILE and so on) are still in the boxes; they are not a
    new label, so Print must not add them again. Only what you type or choose counts as new. */
 let addedSig=null;
-const sigOf=it=>JSON.stringify([it.lay||'addr',it.text||'',it.cap||'',it.capOn?1:0,(it.picOn&&it.pic)||'',it.fl||{}]);
+const sigOf=it=>JSON.stringify([it.lay||'addr',it.text||'',it.cap||'',it.capOn?1:0,(it.picOn&&it.pic)||'',it.picOn?!!it.picMir:0,it.fl||{}]);
 const isNewLabel=()=>sigOf(cur)!==addedSig;
 const hasContent=it=>isTpl(it)?tplHas(it):(lines(it.text).length>0||!!(it.picOn&&it.pic));
 const lines=t=>String(t||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -53,7 +53,7 @@ if(set.start>0&&!set.used[set.fmt]){set.used[set.fmt]=Array.from({length:set.sta
 set.start=0;
 let book=lsGet('ap-book')||[];
 let queue=[],editing=-1,lastSize=0;
-const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,side:'left',v:'centre',pScale:1,rot:0,copies:1,cap:'',capOn:false,lay:'addr',fl:{}});
+const blank=()=>({text:'',ret:set.ret,retOn:set.retOn,font:set.font,align:set.align,tScale:1,pic:null,pw:0,ph:0,picOn:false,picMir:false,side:'left',v:'centre',pScale:1,rot:0,copies:1,cap:'',capOn:false,lay:'addr',fl:{}});
 let cur=blank();
 /* The sheet you are building is kept on this device, so locking the phone or closing the app
    does not lose it. Saved when a label is added or removed and when the app goes to the background. */
@@ -140,7 +140,7 @@ function layout0(it,W,H){
   const {size,L,lh,capH}=sizeFor(Math.min(it.tScale,tMax));
   const availH=Math.max(1,bx.h-capH-g),w0=Math.min(bx.w,availH*ar),h0=w0/ar,pMax=Math.max(1,Math.min(bx.w/w0,availH/h0)),w=w0*Math.min(it.pScale,pMax),h=w/ar,tot=h+g+capH;
   const top=it.v==='top'?p:it.v==='bottom'?p+bx.h-tot:p+(bx.h-tot)/2;
-  ops.push({k:'i',src:it.pic,x:bx.x+(bx.w-w)/2,y:top,w,h});
+  ops.push({k:'i',src:it.pic,x:bx.x+(bx.w-w)/2,y:top,w,h,fx:!!it.picMir});
   L.forEach((l,i)=>ops.push({k:'t',s:l,x:bx.x+bx.w/2,y:top+h+g+i*lh+0.88*size*PT,z:size,f,st:'normal',a:'center'}));
   return{ops,size,tMax,pMax,hidden:lines(it.text).length>0};
  }
@@ -151,11 +151,11 @@ function layout0(it,W,H){
   let best=null;for(const bx of boxes){if(bx.w<=0||bx.h<=0)continue;const s=fit(bx.w,bx.h);if(!best||s.w>best.s.w)best={bx,s}}
   let pMax=1;
   if(best){const b=best.bx;pMax=Math.max(1,Math.min(IW/best.s.w,IH/best.s.h));const ps=Math.min(it.pScale,pMax),w=best.s.w*ps,h=best.s.h*ps,bh=Math.max(b.h,h);
-   ops.push({k:'i',src:it.pic,x:Math.max(p,Math.min(p+IW-w,b.x+(b.w-w)/2)),y:it.v==='top'?p:it.v==='bottom'?p+bh-h:p+(bh-h)/2,w,h});}
+   ops.push({k:'i',src:it.pic,x:Math.max(p,Math.min(p+IW-w,b.x+(b.w-w)/2)),y:it.v==='top'?p:it.v==='bottom'?p+bh-h:p+(bh-h)/2,w,h,fx:!!it.picMir});}
   return{ops,size:0,tMax:1,pMax,hidden:lines(it.text).length>0};
  }
  if(it.picOn&&it.pic&&it.pw){const ar=it.pw/it.ph,maxH=(it.side==='right'&&rh)?IH-rh-g:IH;let w=Math.min(0.4*IW,maxH*ar),h=w/ar;sPMax=Math.max(1,Math.min(IW/w,IH/h));const ps=Math.min(it.pScale,sPMax);w*=ps;h*=ps;pw=w;const mh=Math.max(maxH,h);
-  ops.push({k:'i',src:it.pic,x:it.side==='left'?p:p+IW-w,y:it.v==='top'?p:it.v==='bottom'?p+mh-h:p+(mh-h)/2,w,h});}
+  ops.push({k:'i',src:it.pic,x:it.side==='left'?p:p+IW-w,y:it.v==='top'?p:it.v==='bottom'?p+mh-h:p+(mh-h)/2,w,h,fx:!!it.picMir});}
  const L=lines(it.text);if(!L.length)return{ops,size:0,tMax:1,pMax:sPMax};
  let x0=p,x1=p+IW;if(pw){if(it.side==='left')x0+=pw+g;else x1-=pw+g}
  const regs=[{x0,x1,y:p,h:rh?IH-rh-g:IH}];if(rh)regs.push({x0,x1:Math.min(x1,p+IW-rw-g),y:p,h:IH});
@@ -193,8 +193,9 @@ const imgs={};
 function img(src){if(!imgs[src]){const i=new Image();i.onload=()=>{render();if(!$('pvw').hidden)preview()};i.src=src;imgs[src]=i}return imgs[src];}
 function drawOps(c,ops,k,ox,oy){for(const o of ops){
  if(o.k==='i'){const i=img(o.src);if(i.complete&&i.naturalWidth){
-  if(o.r){c.save();c.translate((ox+o.x+o.w/2)*k,(oy+o.y+o.h/2)*k);c.rotate(o.r*Math.PI/180);
+  if(o.r){c.save();c.translate((ox+o.x+o.w/2)*k,(oy+o.y+o.h/2)*k);c.rotate(o.r*Math.PI/180);if(o.fx)c.scale(-1,1);
    if(o.r%180===90)c.drawImage(i,-o.h/2*k,-o.w/2*k,o.h*k,o.w*k);else c.drawImage(i,-o.w/2*k,-o.h/2*k,o.w*k,o.h*k);c.restore()}
+  else if(o.fx){c.save();c.translate((ox+o.x+o.w/2)*k,(oy+o.y+o.h/2)*k);c.scale(-1,1);c.drawImage(i,-o.w/2*k,-o.h/2*k,o.w*k,o.h*k);c.restore()}
   else c.drawImage(i,(ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}}
  else if(o.k==='r'){c.save();c.setLineDash(o.dash?[2*k,1.5*k]:[]);if(o.fill){c.fillStyle=o.c;c.fillRect((ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}else{c.strokeStyle=o.c;c.lineWidth=(o.lw||0.4)*k;c.strokeRect((ox+o.x)*k,(oy+o.y)*k,o.w*k,o.h*k)}c.restore()}
  else if(o.k==='tri'){c.fillStyle=o.c;c.beginPath();o.pts.forEach((q,n)=>n?c.lineTo((ox+q[0])*k,(oy+q[1])*k):c.moveTo((ox+q[0])*k,(oy+q[1])*k));c.closePath();c.fill()}
@@ -228,7 +229,7 @@ function status(m){$('status').textContent=m;}
 function seg(id,get,setv){const el=$(id);el.onclick=e=>{const b=e.target.closest('button');if(!b)return;setv(b.dataset.v);paintSeg(id,get());render()};}
 function paintSeg(id,v){for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));}
 function syncForm(){
- $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;$('capOn').checked=!!cur.capOn;$('cap').value=cur.cap||'';
+ $('addr').value=cur.text;$('ret').value=cur.ret;$('retOn').checked=cur.retOn;$('font').value=cur.font;$('picOn').checked=cur.picOn;$('picMir').checked=!!cur.picMir;$('capOn').checked=!!cur.capOn;$('cap').value=cur.cap||'';
  paintSeg('align',cur.align);paintSeg('side',cur.side);paintSeg('vpos',cur.v);layUI();$('copies').value=cur.copies||1;
  $('fmt').value=set.fmt;$('nx').value=set.nx;$('ny').value=set.ny;$('outline').checked=set.outline;
 }
@@ -274,6 +275,35 @@ $('rotB').onclick=()=>{cur.rot=cur.rot===0||!cur.rot?90:cur.rot===90?270:0;rende
 $('capOn').onchange=e=>{cur.capOn=e.target.checked;render();if(cur.capOn){status('Type the text for under the picture.');$('cap').focus()}};
 $('cap').oninput=e=>{cur.cap=e.target.value;render()};
 $('picOn').onchange=e=>{cur.picOn=e.target.checked;if(cur.picOn&&!cur.pic)status('Now tap Choose picture.');render()};
+$('picMir').onchange=e=>{cur.picMir=e.target.checked;render();status(cur.picMir?'Picture mirrored (flipped left-right).':'Picture back to normal.')};
+
+/* ---------- Max Mode: one big full-screen desktop workspace ---------- */
+function setMaxLayout(v){
+ document.documentElement.dataset.maxlayout=v;lsSet('ap-maxlay',v);
+ for(const b of $('maxLay').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));
+}
+function enterMax(){
+ for(const id of['t-addr','t-text','t-pic','t-sheet'])$(id).hidden=false;
+ document.documentElement.dataset.maxmode='on';
+ $('maxBar').hidden=false;
+ setMaxLayout(lsGet('ap-maxlay')||'a');
+ const el=document.documentElement,rq=el.requestFullscreen||el.webkitRequestFullscreen;
+ if(rq)rq.call(el).catch(()=>{});
+ status('Max Mode. Everything is shown at once — pick a layout above, or Exit Max Mode to go back.');
+}
+function exitMax(){
+ delete document.documentElement.dataset.maxmode;
+ $('maxBar').hidden=true;
+ const sel=document.querySelector('.tabs [aria-selected=true]');if(sel)sel.click();
+ if(document.fullscreenElement||document.webkitFullscreenElement){
+  (document.exitFullscreen||document.webkitExitFullscreen).call(document).catch(()=>{});}
+ status('Back to the normal view.');
+}
+$('maxBtn').onclick=enterMax;
+$('maxExit').onclick=exitMax;
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.documentElement.dataset.maxmode==='on')exitMax()});
+document.addEventListener('webkitfullscreenchange',()=>{if(!document.webkitFullscreenElement&&document.documentElement.dataset.maxmode==='on')exitMax()});
+for(const b of $('maxLay').querySelectorAll('button'))b.onclick=()=>setMaxLayout(b.dataset.v);
 $('picFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
  rd.onload=()=>{const i=new Image();i.onload=()=>{const sc=Math.min(1,1000/Math.max(i.width,i.height)),w=Math.round(i.width*sc),h=Math.round(i.height*sc),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);
   cur.pic=c.toDataURL('image/jpeg',0.85);cur.pw=w;cur.ph=h;cur.picOn=true;cur.pScale=1;$('picOn').checked=true;render();status('Picture added.')};
@@ -438,15 +468,15 @@ $('prev').onclick=preview;
 $('pvX').onclick=()=>{$('pvw').hidden=true};
 $('pvP').onclick=()=>{$('pvw').hidden=true;printFlow()};
 
-/* turns a picture's pixels a quarter turn for the PDF (the preview turns it on the canvas) */
+/* turns and/or mirrors a picture's pixels for the PDF (the preview does this live on the canvas) */
 const rotMem={};
-function rotSrc(src,r){const key=r+'|'+src;
+function rotSrc(src,r,fx){const key=r+'|'+(fx?1:0)+'|'+src;
  const ks=Object.keys(rotMem);if(ks.length>12&&!rotMem[key])delete rotMem[ks[0]];
- return rotMem[key]||(rotMem[key]=new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{const c=document.createElement('canvas');const q=r%180===90;c.width=q?i.naturalHeight:i.naturalWidth;c.height=q?i.naturalWidth:i.naturalHeight;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(r*Math.PI/180);x.drawImage(i,-i.naturalWidth/2,-i.naturalHeight/2);ok(c.toDataURL('image/png'))};i.src=src}))}
+ return rotMem[key]||(rotMem[key]=new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{const c=document.createElement('canvas');const q=r%180===90;c.width=q?i.naturalHeight:i.naturalWidth;c.height=q?i.naturalWidth:i.naturalHeight;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(r*Math.PI/180);if(fx)x.scale(-1,1);x.drawImage(i,-i.naturalWidth/2,-i.naturalHeight/2);ok(c.toDataURL('image/png'))};i.src=src}))}
 /* draws one op (text, picture, box, line, triangle) into the PDF */
 const hexRgb=h=>{const n=parseInt(String(h||'#111111').slice(1),16);return[n>>16&255,n>>8&255,n&255]};
 async function pdfOp(doc,op,p){
- if(op.k==='i'){const s=op.r?await rotSrc(op.src,op.r):op.src;doc.addImage(s,/^data:image\/png/.test(s)?'PNG':'JPEG',p.x+op.x,p.y+op.y,op.w,op.h);return}
+ if(op.k==='i'){const s=(op.r||op.fx)?await rotSrc(op.src,op.r||0,op.fx):op.src;doc.addImage(s,/^data:image\/png/.test(s)?'PNG':'JPEG',p.x+op.x,p.y+op.y,op.w,op.h);return}
  if(op.k==='r'){const c=hexRgb(op.c);if(op.dash)doc.setLineDashPattern([2,1.5],0);
   if(op.fill){doc.setFillColor(...c);doc.rect(p.x+op.x,p.y+op.y,op.w,op.h,'F')}else{doc.setDrawColor(...c);doc.setLineWidth(op.lw||0.4);doc.rect(p.x+op.x,p.y+op.y,op.w,op.h,'S')}
   doc.setLineDashPattern([],0);return}

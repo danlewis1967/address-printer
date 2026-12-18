@@ -127,6 +127,59 @@ html[data-device=desktop] .bar div{max-width:1180px;grid-template-columns:repeat
 html[data-device=desktop] #pages{max-width:1180px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
 html[data-device=desktop] .pvh{max-width:1180px}
 
+#maxBtn{display:none}
+html[data-device=desktop] #maxBtn{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.maxbar{display:none;align-items:center;gap:12px;flex-wrap:wrap;flex:none;z-index:8;background:var(--card);border-bottom:1px solid var(--line);padding:10px 20px}
+
+/* Max Mode: one big desktop workspace instead of the normal tab-by-tab view */
+html[data-maxmode="on"]{overflow:hidden}
+html[data-maxmode="on"] body{height:100vh;overflow:hidden;padding-bottom:0;display:flex;flex-direction:column}
+html[data-maxmode="on"] header{display:none}
+html[data-maxmode="on"] .maxbar{display:flex}
+html[data-maxmode="on"] .tabs{display:none}
+html[data-maxmode="on"] .demo{display:none}
+html[data-maxmode="on"] main{
+  max-width:none;display:grid;gap:16px;padding:16px 20px calc(16px + 74px);align-items:stretch;
+  flex:1;min-height:0;
+}
+html[data-maxmode="on"] .pv,html[data-maxmode="on"] #t-addr,html[data-maxmode="on"] #t-text,html[data-maxmode="on"] #t-pic,html[data-maxmode="on"] #t-sheet{
+  grid-column:unset;grid-row:unset;position:static;margin:0;min-height:0;min-width:0;max-height:100%;overflow:auto;
+}
+html[data-maxmode="on"] ul.list{max-height:none}
+
+html[data-maxmode="on"][data-maxlayout="a"] main{
+  grid-template-columns:300px minmax(0,1fr) 340px;
+  grid-template-rows:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);
+  grid-template-areas:"addr prev sheet" "addr text sheet" "addr pic sheet";
+}
+html[data-maxmode="on"][data-maxlayout="a"] .pv{grid-area:prev}
+html[data-maxmode="on"][data-maxlayout="a"] #t-addr{grid-area:addr}
+html[data-maxmode="on"][data-maxlayout="a"] #t-text{grid-area:text}
+html[data-maxmode="on"][data-maxlayout="a"] #t-pic{grid-area:pic}
+html[data-maxmode="on"][data-maxlayout="a"] #t-sheet{grid-area:sheet}
+
+html[data-maxmode="on"][data-maxlayout="b"] main{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"addr prev" "text sheet" "pic sheet";
+}
+html[data-maxmode="on"][data-maxlayout="b"] #t-addr{grid-area:addr}
+html[data-maxmode="on"][data-maxlayout="b"] .pv{grid-area:prev}
+html[data-maxmode="on"][data-maxlayout="b"] #t-text{grid-area:text}
+html[data-maxmode="on"][data-maxlayout="b"] #t-sheet{grid-area:sheet}
+html[data-maxmode="on"][data-maxlayout="b"] #t-pic{grid-area:pic}
+
+html[data-maxmode="on"][data-maxlayout="c"] main{
+  grid-template-columns:280px minmax(0,1fr) 340px;
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"addr prev text" "addr sheet text" "addr sheet pic";
+}
+html[data-maxmode="on"][data-maxlayout="c"] #t-addr{grid-area:addr}
+html[data-maxmode="on"][data-maxlayout="c"] .pv{grid-area:prev}
+html[data-maxmode="on"][data-maxlayout="c"] #t-sheet{grid-area:sheet}
+html[data-maxmode="on"][data-maxlayout="c"] #t-text{grid-area:text}
+html[data-maxmode="on"][data-maxlayout="c"] #t-pic{grid-area:pic}
+
 .store{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:15px}
 .store h3{margin:0 0 6px;font-size:17px}
 .store p{margin:8px 0}.store ul{margin:6px 0;padding-left:20px}.store li{margin:6px 0}
@@ -154,7 +207,16 @@ html[data-device=desktop] .pvh{max-width:1180px}
 </style>
 </head>
 <body>
-<header><h1>Label <span>Printer</span> <small class="ver" id="ver"></small></h1><button class="acct" id="acctBtn" type="button">Account</button></header>
+<header><h1>Label <span>Printer</span> <small class="ver" id="ver"></small></h1><button class="btn" id="maxBtn" type="button">⤢ Max Mode</button><button class="acct" id="acctBtn" type="button">Account</button></header>
+<div class="maxbar" id="maxBar" hidden>
+  <span class="mut">Layout:</span>
+  <span class="seg" id="maxLay">
+    <button data-v="a" type="button">Workbench</button>
+    <button data-v="b" type="button">Command Deck</button>
+    <button data-v="c" type="button">Print Shop</button>
+  </span>
+  <button class="btn" id="maxExit" type="button" style="margin-left:auto">⤢ Exit Max Mode</button>
+</div>
 <main>
 <section class="pv" aria-label="Label preview">
   <div class="paper"><canvas id="cv" width="300" height="180"></canvas></div>
@@ -212,6 +274,8 @@ html[data-device=desktop] .pvh{max-width:1180px}
   </div>
   <div class="row"><span class="mut">Position</span><span class="seg" id="vpos"><button data-v="top">Top</button><button data-v="centre">Centre</button><button data-v="bottom">Bottom</button></span></div>
   <div class="row"><button class="btn" id="pS">Smaller</button><button class="btn" id="pB">Bigger</button><span class="mut" id="pInfo"></span></div>
+  <label class="chk"><input type="checkbox" id="picMir"> Mirror picture (flip left-right)</label>
+  <p class="note">Useful for things like window stickers that need to be read from the other side of the glass.</p>
 </section>
 
 <section class="tab" id="t-sheet" hidden>

@@ -61,7 +61,7 @@ function layPic(C,use,fw,ft,forceTall){
  if(wide){const w=A.w*fr;pb={x:A.x,y:A.y,w,h:A.h};tb={x:A.x+w+A.g,y:A.y,w:A.w-w-A.g,h:A.h}}
  else{const h=A.h*fr;pb={x:A.x,y:A.y,w:A.w,h};tb={x:A.x,y:A.y+h+A.g,w:A.w,h:A.h-h-A.g}}
  const ar=it.pw/it.ph,w=Math.min(pb.w,pb.h*ar),h=w/ar;
- C.ops.push({k:'i',src:it.pic,x:pb.x+(pb.w-w)/2,y:pb.y+(pb.h-h)/2,w,h});return tb;
+ C.ops.push({k:'i',src:it.pic,x:pb.x+(pb.w-w)/2,y:pb.y+(pb.h-h)/2,w,h,fx:!!it.picMir});return tb;
 }
 const layRect=(C,x,y,w,h,c,o={})=>C.ops.push(Object.assign({k:'r',x,y,w,h,c},o));
 const layText=(v)=>lines(v);
