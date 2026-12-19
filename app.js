@@ -509,7 +509,11 @@ window.addEventListener('pagehide',saveSheet);
 $('pdf').onclick=printFlow;
 $('test').onclick=()=>makePdf(true);
 
-{const n=loadSheet();syncForm();renderBook();renderSheet();whereNote();
+{const n=loadSheet();
+ /* Opening the app: the label in the box starts empty, ready for a new address (typed or from the address book).
+    Layout, font, alignment, picture, return address and the labels already on the sheet are kept from last time. */
+ cur.text='';cur.cap='';cur.tScale=1;cur.copies=1;addedSig=null;layClear();
+ syncForm();renderBook();renderSheet();whereNote();
  if(n)status('Your sheet from last time is still here: '+n+' label'+(n===1?'':'s')+'. Tap Remove all labels to start again.');}
 /* -- the rest is in the part below -- */
 
