@@ -1,6 +1,6 @@
 /* Keeps a copy of the app on the device so it opens with no signal.
    To release a new version, change VERSION here and in version.js. */
-const VERSION='1.13.0-alpha',CACHE='address-printer-'+VERSION;
+const VERSION='1.13.1-alpha',CACHE='address-printer-'+VERSION;
 const FILES=['./','index.html','app.js','layouts.js','sync.js','version.js','lib/jspdf.umd.min.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','designed-by-claude.js','designed-by-claude.css','label-printer.css','fonts/atkinson-hyperlegible-latin-400-normal.woff2','fonts/atkinson-hyperlegible-latin-700-normal.woff2'];
 /* Cloudflare redirects /index.html to /. A browser will not show a saved copy that came via a redirect, so make a plain one. */
 const plain=r=>r&&r.redirected?new Response(r.body,{status:r.status,statusText:r.statusText,headers:r.headers}):r;
