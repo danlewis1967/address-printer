@@ -666,7 +666,7 @@ function libGrid(){
     const h=document.createElement('h3');h.textContent=libCat?p.title:(c.title+' — '+p.title);g.appendChild(h);
     for(const im of p.images){const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',im.id);
       const t=new Image();t.loading='lazy';t.alt='';t.src=LIB+im.thumb;t.onerror=async()=>{t.onerror=null;try{t.src=URL.createObjectURL(await libBlob(im.thumb))}catch(e){}};b.appendChild(t);
-      b.onclick=()=>{for(const x of g.children)if(x.tagName==='BUTTON')x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');libPick=im;$('libUse').disabled=$('libDl').disabled=false;$('libSel').textContent='Chosen: '+im.id};g.appendChild(b)}}}
+      b.onclick=()=>{for(const x of g.children)if(x.tagName==='BUTTON')x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');libPick=im;$('libUse').disabled=$('libDl').disabled=false;$('libSel').textContent='Chosen: '+im.id};b.ondblclick=()=>{b.onclick();$('libUse').onclick()};g.appendChild(b)}}}
 async function libOpen(){
   $('lib').hidden=false;libInfo('Loading the library…');
   try{await libIndex();libCat=null;libFilterUI();libGrid();libInfo(libSaved());}
