@@ -1,0 +1,75 @@
+/* Label Printer, Designed by Claude look. Colours and shapes only: no layout is removed and no control is renamed. */
+html[data-look=claude]{--bg:var(--dbc-bg);--card:var(--dbc-card);--ink:var(--dbc-ink);--mut:var(--dbc-mut);--line:var(--dbc-line);--red:var(--dbc-red);--blue:var(--dbc-link);--soft:var(--dbc-soft)}
+html[data-look=claude] body{font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:17px;line-height:1.5;background:var(--bg);color:var(--ink)}
+html[data-look=claude] header{align-items:center;gap:12px}
+html[data-look=claude] h1{font-size:28px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+html[data-look=claude] h1::before{content:"";flex:none;width:34px;height:26px;border-radius:7px;background:var(--red);box-shadow:inset 0 0 0 3px var(--bg),inset 0 0 0 5px rgba(255,255,255,.0);background-image:linear-gradient(#fff,#fff),linear-gradient(#fff,#fff);background-size:16px 3px,10px 3px;background-position:9px 9px,9px 15px;background-repeat:no-repeat}
+html[data-look=claude] h1 span{color:var(--dbc-link)}
+html[data-look=claude] .ver{font-weight:400}
+html[data-look=claude] header .acct{min-height:44px;border:2px solid var(--line);color:var(--ink);padding:6px 16px}
+html[data-look=claude][data-device=phone] .dbc-badge{display:none}
+html[data-look=claude][data-device=desktop] header .dbc-badge{margin-left:auto}
+html[data-look=claude][data-device=desktop] header .dbc-badge+.acct{margin-left:0}
+
+/* the live label preview sits on a desk */
+html[data-look=claude] .pv{background-color:var(--soft);background-image:radial-gradient(color-mix(in srgb,var(--ink) 14%,transparent) 1.2px,transparent 1.4px);background-size:18px 18px;border:2px solid var(--line);border-radius:20px}
+html[data-look=claude] canvas{border-radius:4px;box-shadow:0 2px 0 rgba(0,0,0,.06),0 14px 30px rgba(31,27,24,.22)}
+html[data-look=claude] #status{font-size:16px;color:var(--ink)}
+
+/* tabs */
+html[data-look=claude] .tabs{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:5px;gap:5px}
+html[data-look=claude] .tabs button{min-height:48px;font-weight:700;font-size:16px;color:var(--mut);border-radius:12px}
+html[data-look=claude] .tabs button[aria-selected=true]{background:var(--red);color:#fff}
+html[data-look=claude] .tabs button:not([aria-selected=true]):hover{background:var(--soft);color:var(--ink)}
+
+/* panels, fields, buttons */
+html[data-look=claude] .tab,html[data-look=claude] .panel,html[data-look=claude] .store{border:2px solid var(--line);border-radius:18px;padding:18px}
+html[data-look=claude] label.f{font-size:16px}
+html[data-look=claude] textarea,html[data-look=claude] input[type=text],html[data-look=claude] input[type=search],html[data-look=claude] input[type=number],html[data-look=claude] input[type=email],html[data-look=claude] input[type=password],html[data-look=claude] select,html[data-look=claude] .copies input{border:2px solid var(--dbc-field);border-radius:12px;min-height:48px;background:var(--card);color:var(--ink)}
+html[data-look=claude] textarea{min-height:140px}
+html[data-look=claude] #addr::placeholder{color:var(--dbc-link)}
+html[data-look=claude] .btn{min-height:48px;border:2px solid var(--dbc-field);border-radius:12px;background:var(--card);color:var(--ink);font-weight:700}
+html[data-look=claude] .btn:hover{background:var(--soft)}
+html[data-look=claude] .btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+html[data-look=claude] .btn.pri:hover{filter:brightness(.92)}
+html[data-look=claude] .btn.warn{border-color:var(--red);color:var(--dbc-link)}
+html[data-look=claude] .seg{border:2px solid var(--dbc-field);border-radius:12px}
+html[data-look=claude] .seg button{min-height:46px}
+html[data-look=claude] .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+html[data-look=claude] .pill{border:2px solid var(--dbc-field);min-height:44px}
+html[data-look=claude] .pill[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+html[data-look=claude] h2{font-size:19px;margin-top:8px}
+html[data-look=claude] .chk input,html[data-look=claude] input[type=checkbox]{accent-color:var(--red);width:24px;height:24px}
+html[data-look=claude] ul.list li .pick{border:2px solid var(--line);border-radius:12px;min-height:52px;background:var(--card)}
+html[data-look=claude] ul.list li .pick:hover{background:var(--soft)}
+html[data-look=claude] .pick.ed{border-color:var(--red)}
+html[data-look=claude] .del{border:2px solid var(--line);border-radius:12px;min-width:68px}
+html[data-look=claude] .qty button{border:2px solid var(--dbc-field);border-radius:12px;width:44px}
+html[data-look=claude] .grid button.use{background:var(--soft);color:var(--ink);border-color:var(--red)}
+html[data-look=claude] .libgrid button{border:2px solid var(--line);border-radius:14px}
+html[data-look=claude] .libgrid button[aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 35%,transparent)}
+html[data-look=claude] .demo{background:light-dark(#FFF4D6,#3a2f10);border:2px solid #C99700;border-radius:16px}
+html[data-look=claude] :focus-visible{outline:3px solid var(--dbc-focus);outline-offset:3px}
+
+/* bottom bar and dialogs */
+html[data-look=claude] .bar{background:var(--card);border-top:2px solid var(--line);box-shadow:0 -8px 24px rgba(31,27,24,.10)}
+html[data-look=claude] .bar .btn{min-height:54px;font-size:17px}
+html[data-look=claude] .dlg .box,html[data-look=claude] .gate .in{border-radius:20px}
+html[data-look=claude] .dlg .box{border:2px solid var(--line)}
+html[data-look=claude] #err{background:#8A140F;border-radius:14px}
+html[data-look=claude] .lockbox{border-radius:14px}
+html[data-look=claude] .link{color:var(--dbc-link)}
+
+/* computer: roomier two-column layout with the preview kept in view */
+html[data-look=claude][data-device=desktop] main{max-width:1240px;column-gap:36px}
+html[data-look=claude][data-device=desktop] header,html[data-look=claude][data-device=desktop] .pvh{max-width:1240px}
+html[data-look=claude][data-device=desktop] .bar div{max-width:1240px}
+html[data-look=claude][data-device=desktop] .dbc-foot{max-width:1240px;margin-bottom:120px}
+@media (prefers-reduced-motion:reduce){html[data-look=claude] *{transition:none!important;animation:none!important}}
+
+/* breathing room between rows */
+html[data-look=claude] .pv .row{margin-top:12px}
+html[data-look=claude] #addrBox{display:grid;gap:12px}
+html[data-look=claude] .tab .row{gap:10px}
+html[data-look=claude] .tab .row+.row{margin-top:2px}
+html[data-look=claude] #status{margin:14px 2px 0}
